@@ -21,6 +21,7 @@ public interface IBookingStore
     Task<IReadOnlyList<Appointment>> ListAppointmentsForDoctorAsync(Guid doctorId, CancellationToken ct = default);
     Task AddAppointmentAsync(Appointment appointment, CancellationToken ct = default);
     Task AddAuditAsync(AuditEntry entry, CancellationToken ct = default);
+    Task AddReminderAsync(ReminderLog entry, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 }
 
@@ -106,6 +107,7 @@ public sealed class BookingService(IBookingStore store, TimeProvider clock)
 
         await AuditAsync(appointment, "Confirmed", request.Actor,
             nameof(AppointmentStatus.Held), nameof(AppointmentStatus.Confirmed), ct);
+        await QueueConfirmationAndReminderAsync(appointment, slot, ct);
         await store.SaveChangesAsync(ct);
         return appointment;
     }
@@ -125,6 +127,9 @@ public sealed class BookingService(IBookingStore store, TimeProvider clock)
 
         await AuditAsync(appointment, "Cancelled", actor, old,
             nameof(AppointmentStatus.Cancelled), ct);
+        if (old == nameof(AppointmentStatus.Confirmed) && appointment.Slot is { } slot)
+            await QueueMessageAsync(appointment, "Cancellation", Now,
+                $"CareSlot (mock): your appointment with {DoctorName(slot)} on {slot.StartsAt:yyyy-MM-dd HH:mm} UTC was cancelled.", ct);
         await store.SaveChangesAsync(ct);
         return appointment;
     }
@@ -179,6 +184,33 @@ public sealed class BookingService(IBookingStore store, TimeProvider clock)
         if (changed)
             await store.SaveChangesAsync(ct);
     }
+
+    private static string DoctorName(Slot slot) => slot.Doctor?.FullName ?? "your doctor";
+
+    private async Task QueueConfirmationAndReminderAsync(Appointment appointment, Slot slot, CancellationToken ct)
+    {
+        var when = slot.StartsAt.ToString("yyyy-MM-dd HH:mm");
+        await QueueMessageAsync(appointment, "Confirmation", Now,
+            $"CareSlot (mock): appointment confirmed with {DoctorName(slot)} on {when} UTC. Please arrive 10 minutes early.", ct);
+        var reminderAt = slot.StartsAt.AddHours(-24);
+        if (reminderAt < Now) reminderAt = Now;
+        await QueueMessageAsync(appointment, "Reminder", reminderAt,
+            $"CareSlot (mock): reminder - appointment with {DoctorName(slot)} on {when} UTC. Reply to reschedule.", ct);
+    }
+
+    private Task QueueMessageAsync(Appointment appointment, string kind,
+        DateTimeOffset scheduledFor, string message, CancellationToken ct)
+        => store.AddReminderAsync(new ReminderLog
+        {
+            AppointmentId = appointment.Id,
+            Channel = "MockSms",
+            Kind = kind,
+            Recipient = appointment.Patient?.Phone ?? "mock-recipient",
+            Message = message,
+            Status = "QueuedMock",
+            ScheduledFor = scheduledFor,
+            CreatedAt = Now
+        }, ct);
 
     private Task AuditAsync(Appointment appointment, string action, string actor,
         string? oldValue, string? newValue, CancellationToken ct)
