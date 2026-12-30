@@ -1,0 +1,90 @@
+namespace CareSlot.Api.Domain;
+
+public enum AppointmentStatus
+{
+    Held,
+    Confirmed,
+    Cancelled,
+    Expired,
+    Completed,
+    NoShow
+}
+
+public enum UserRole
+{
+    Admin,
+    Receptionist,
+    Doctor,
+    Viewer
+}
+
+public sealed class Patient
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string FullName { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public DateOnly? DateOfBirth { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class Doctor
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string FullName { get; set; } = string.Empty;
+    public string Speciality { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+}
+
+public sealed class Slot
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid DoctorId { get; set; }
+    public Doctor? Doctor { get; set; }
+    public DateTimeOffset StartsAt { get; set; }
+    public DateTimeOffset EndsAt { get; set; }
+
+    public bool Overlaps(DateTimeOffset start, DateTimeOffset end)
+        => StartsAt < end && start < EndsAt;
+}
+
+public sealed class Appointment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SlotId { get; set; }
+    public Slot? Slot { get; set; }
+    public Guid PatientId { get; set; }
+    public Patient? Patient { get; set; }
+    public AppointmentStatus Status { get; set; } = AppointmentStatus.Held;
+    public DateTimeOffset? HoldExpiresAt { get; set; }
+    public string? IdempotencyKey { get; set; }
+    public string CreatedBy { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+
+    public bool IsActiveHold(DateTimeOffset now)
+        => Status == AppointmentStatus.Held && HoldExpiresAt is { } expiry && expiry > now;
+
+    public bool BlocksSlot(DateTimeOffset now)
+        => Status == AppointmentStatus.Confirmed || IsActiveHold(now);
+}
+
+public sealed class AppUser
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Email { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public UserRole Role { get; set; } = UserRole.Viewer;
+    public Guid? DoctorId { get; set; }
+}
+
+public sealed class AuditEntry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string EntityType { get; set; } = string.Empty;
+    public Guid EntityId { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string Actor { get; set; } = string.Empty;
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
