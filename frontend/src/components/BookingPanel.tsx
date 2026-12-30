@@ -1,0 +1,61 @@
+import { useState } from 'react';
+import { api, type Appointment, type Slot } from '../api/client';
+
+interface Props {
+  slot: Slot;
+  appointment: Appointment | null;
+  onAppointment: (a: Appointment | null) => void;
+  onError: (message: string | null) => void;
+}
+
+const DEMO_PATIENT_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+export default function BookingPanel({ slot, appointment, onAppointment, onError }: Props) {
+  const [busy, setBusy] = useState(false);
+
+  async function run(action: () => Promise<Appointment>) {
+    setBusy(true);
+    onError(null);
+    try {
+      onAppointment(await action());
+    } catch (e) {
+      onError(e instanceof Error ? e.message : 'Something went wrong.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-label="Booking panel">
+      <h2>Book with {slot.doctorName}</h2>
+      {!appointment && (
+        <button disabled={busy} onClick={() => run(() => api.hold(slot.id, DEMO_PATIENT_ID))}>
+          Hold for 10 minutes
+        </button>
+      )}
+      {appointment?.status === 'Held' && (
+        <>
+          <p className="notice">
+            Held until {appointment.holdExpiresAt ? new Date(appointment.holdExpiresAt).toLocaleTimeString() : ''}.
+            Confirm before the hold expires.
+          </p>
+          <button
+            disabled={busy}
+            onClick={() => run(() => api.confirm(appointment.id, crypto.randomUUID()))}
+          >
+            Confirm appointment
+          </button>{' '}
+          <button disabled={busy} onClick={() => run(() => api.cancel(appointment.id))}>
+            Release hold
+          </button>
+        </>
+      )}
+      {appointment?.status === 'Confirmed' && (
+        <p className="notice" role="status">Appointment confirmed.</p>
+      )}
+      {appointment?.status === 'Cancelled' && (
+        <p role="status">Hold released. The slot is available again.</p>
+      )}
+    </section>
+  );
+}
