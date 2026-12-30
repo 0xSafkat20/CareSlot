@@ -78,6 +78,25 @@ public sealed class AppUser
     public Guid? DoctorId { get; set; }
 }
 
+/// <summary>
+/// Mock booking message log. No real SMS/email is sent; confirming an
+/// appointment queues a confirmation and a reminder row here so the flow can
+/// be inspected in the UI and swapped for a real provider later.
+/// </summary>
+public sealed class ReminderLog
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AppointmentId { get; set; }
+    public Appointment? Appointment { get; set; }
+    public string Channel { get; set; } = "MockSms";
+    public string Kind { get; set; } = string.Empty; // Confirmation | Reminder | Cancellation
+    public string Recipient { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    public string Status { get; set; } = "QueuedMock";
+    public DateTimeOffset ScheduledFor { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class AuditEntry
 {
     public Guid Id { get; set; } = Guid.NewGuid();

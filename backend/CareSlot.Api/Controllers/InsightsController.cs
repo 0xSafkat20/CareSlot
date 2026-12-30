@@ -10,6 +10,9 @@ public sealed record AuditResponse(Guid Id, string EntityType, Guid EntityId, st
     string Actor, string? OldValue, string? NewValue, DateTimeOffset CreatedAt);
 public sealed record DailyLoadResponse(string Doctor, DateOnly Day, int Confirmed, int Held, int Cancelled);
 public sealed record DoctorReportResponse(string Doctor, int OfferedSlots, int Confirmed, int NoShows, int Completed);
+public sealed record ReminderResponse(Guid Id, Guid AppointmentId, string Channel, string Kind,
+    string Recipient, string Message, string Status, DateTimeOffset ScheduledFor,
+    DateTimeOffset CreatedAt, string? Doctor, DateTimeOffset? AppointmentStartsAt);
 
 /// <summary>Audit trail and operational reports for the frontend pages.</summary>
 [ApiController]
@@ -25,6 +28,20 @@ public sealed class InsightsController(CareSlotDbContext db) : ControllerBase
             .OrderByDescending(a => a.CreatedAt).Take(Math.Clamp(take, 1, 500)).ToListAsync(ct);
         return Ok(rows.Select(a => new AuditResponse(a.Id, a.EntityType, a.EntityId, a.Action,
             a.Actor, a.OldValue, a.NewValue, a.CreatedAt)).ToList());
+    }
+
+    /// <summary>Mock confirmation/reminder message log (nothing is really sent).</summary>
+    [HttpGet("reminders")]
+    public async Task<ActionResult<IReadOnlyList<ReminderResponse>>> Reminders(
+        [FromQuery] int take = 100, CancellationToken ct = default)
+    {
+        var rows = await db.ReminderLogs.AsNoTracking()
+            .Include(r => r.Appointment!).ThenInclude(a => a.Slot!).ThenInclude(s => s.Doctor)
+            .OrderByDescending(r => r.CreatedAt).ThenBy(r => r.ScheduledFor)
+            .Take(Math.Clamp(take, 1, 500)).ToListAsync(ct);
+        return Ok(rows.Select(r => new ReminderResponse(r.Id, r.AppointmentId, r.Channel, r.Kind,
+            r.Recipient, r.Message, r.Status, r.ScheduledFor, r.CreatedAt,
+            r.Appointment?.Slot?.Doctor?.FullName, r.Appointment?.Slot?.StartsAt)).ToList());
     }
 
     [HttpGet("reports/daily-load")]

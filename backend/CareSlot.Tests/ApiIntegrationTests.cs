@@ -133,6 +133,11 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
         Assert.NotNull(audit);
         Assert.Contains(audit!, a => a["action"].ToString() == "Confirmed");
 
+        var reminders = await client.GetFromJsonAsync<List<Dictionary<string, object>>>("/api/insights/reminders");
+        Assert.NotNull(reminders);
+        Assert.Contains(reminders!, r => r["kind"].ToString() == "Confirmation");
+        Assert.Contains(reminders!, r => r["kind"].ToString() == "Reminder");
+
         var reports = await client.GetAsync("/api/insights/reports/doctors");
         Assert.Equal(HttpStatusCode.OK, reports.StatusCode);
     }

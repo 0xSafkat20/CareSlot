@@ -18,11 +18,11 @@ public sealed class EfBookingStore(CareSlotDbContext db) : IBookingStore
             .ToListAsync(ct);
 
     public Task<Appointment?> FindAppointmentAsync(Guid appointmentId, CancellationToken ct = default)
-        => db.Appointments.Include(a => a.Slot).Include(a => a.Patient)
+        => db.Appointments.Include(a => a.Slot!).ThenInclude(s => s.Doctor).Include(a => a.Patient)
             .FirstOrDefaultAsync(a => a.Id == appointmentId, ct);
 
     public Task<Appointment?> FindByIdempotencyKeyAsync(string key, CancellationToken ct = default)
-        => db.Appointments.Include(a => a.Slot).Include(a => a.Patient)
+        => db.Appointments.Include(a => a.Slot!).ThenInclude(s => s.Doctor).Include(a => a.Patient)
             .FirstOrDefaultAsync(a => a.IdempotencyKey == key, ct);
 
     public async Task<IReadOnlyList<Appointment>> ListAppointmentsForDoctorAsync(
@@ -36,6 +36,9 @@ public sealed class EfBookingStore(CareSlotDbContext db) : IBookingStore
 
     public async Task AddAuditAsync(AuditEntry entry, CancellationToken ct = default)
         => await db.AuditEntries.AddAsync(entry, ct);
+
+    public async Task AddReminderAsync(ReminderLog entry, CancellationToken ct = default)
+        => await db.ReminderLogs.AddAsync(entry, ct);
 
     public Task SaveChangesAsync(CancellationToken ct = default)
         => db.SaveChangesAsync(ct);

@@ -18,6 +18,7 @@ public sealed class BookingServiceTests
         public List<Slot> Slots { get; } = [];
         public List<Appointment> Appointments { get; } = [];
         public List<AuditEntry> Audit { get; } = [];
+        public List<ReminderLog> Reminders { get; } = [];
 
         public Task<Slot?> FindSlotAsync(Guid slotId, CancellationToken ct = default)
             => Task.FromResult(Slots.FirstOrDefault(s => s.Id == slotId));
@@ -46,6 +47,12 @@ public sealed class BookingServiceTests
         public Task AddAuditAsync(AuditEntry entry, CancellationToken ct = default)
         {
             lock (_gate) Audit.Add(entry);
+            return Task.CompletedTask;
+        }
+
+        public Task AddReminderAsync(ReminderLog entry, CancellationToken ct = default)
+        {
+            lock (_gate) Reminders.Add(entry);
             return Task.CompletedTask;
         }
 
@@ -108,6 +115,10 @@ public sealed class BookingServiceTests
         Assert.Equal(first.Id, retry.Id);
         Assert.Equal(AppointmentStatus.Confirmed, retry.Status);
         Assert.Single(store.Appointments, a => a.Status == AppointmentStatus.Confirmed);
+        // Confirmation + reminder are queued once, even after the idempotent retry.
+        Assert.Equal(2, store.Reminders.Count);
+        Assert.Contains(store.Reminders, r => r.Kind == "Confirmation" && r.Status == "QueuedMock");
+        Assert.Contains(store.Reminders, r => r.Kind == "Reminder");
     }
 
     [Fact]

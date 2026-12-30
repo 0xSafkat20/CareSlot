@@ -4,6 +4,7 @@ export interface Session { token: string; expiresAt: string; email: string; disp
 export interface AuditEntry { id: string; entityType: string; entityId: string; action: string; actor: string; oldValue: string | null; newValue: string | null; createdAt: string; }
 export interface DailyLoad { doctor: string; day: string; confirmed: number; held: number; cancelled: number; }
 export interface DoctorReport { doctor: string; offeredSlots: number; confirmed: number; noShows: number; completed: number; }
+export interface ReminderLog { id: string; appointmentId: string; channel: string; kind: string; recipient: string; message: string; status: string; scheduledFor: string; createdAt: string; doctor: string | null; appointmentStartsAt: string | null; }
 
 const TOKEN_KEY = 'careslot-token';
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -26,7 +27,7 @@ export const api = {
   login: (email: string, password: string) =>
     request<Session>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
   searchSlots: (from: Date, to: Date) =>
-    request<Slot[]>(`/api/appointments/slots?from=${from.toISOString()}&to=${to.toISOString()}`),
+    request<Slot[]>(`/api/appointments/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),
   hold: (slotId: string, patientId: string) =>
     request<Appointment>('/api/appointments/hold', { method: 'POST', body: JSON.stringify({ slotId, patientId }) }),
   confirm: (id: string, idempotencyKey: string) =>
@@ -34,6 +35,7 @@ export const api = {
   cancel: (id: string) =>
     request<Appointment>(`/api/appointments/${id}/cancel`, { method: 'POST' }),
   audit: () => request<AuditEntry[]>('/api/insights/audit?take=100'),
+  reminders: () => request<ReminderLog[]>('/api/insights/reminders?take=100'),
   dailyLoad: () => request<DailyLoad[]>('/api/insights/reports/daily-load'),
   doctorReports: () => request<DoctorReport[]>('/api/insights/reports/doctors'),
 };
