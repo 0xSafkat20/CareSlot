@@ -26,12 +26,15 @@ export default function BookingPanel({ slot, appointment, onAppointment, onError
   }
 
   return (
-    <section aria-label="Booking panel">
+    <section className="booking" aria-label="Booking panel">
       <h2>Book with {slot.doctorName}</h2>
+      <p className="sub">{slot.speciality} · {new Date(slot.startsAt).toLocaleString()} – {new Date(slot.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
       {!appointment && (
-        <button disabled={busy} onClick={() => run(() => api.hold(slot.id, DEMO_PATIENT_ID))}>
-          Hold for 10 minutes
-        </button>
+        <div className="booking-actions">
+          <button disabled={busy} onClick={() => run(() => api.hold(slot.id, DEMO_PATIENT_ID))}>
+            {busy ? 'Holding…' : 'Hold for 10 minutes'}
+          </button>
+        </div>
       )}
       {appointment?.status === 'Held' && (
         <>
@@ -39,22 +42,21 @@ export default function BookingPanel({ slot, appointment, onAppointment, onError
             Held until {appointment.holdExpiresAt ? new Date(appointment.holdExpiresAt).toLocaleTimeString() : ''}.
             Confirm before the hold expires.
           </p>
-          <button
-            disabled={busy}
-            onClick={() => run(() => api.confirm(appointment.id, crypto.randomUUID()))}
-          >
-            Confirm appointment
-          </button>{' '}
-          <button disabled={busy} onClick={() => run(() => api.cancel(appointment.id))}>
-            Release hold
-          </button>
+          <div className="booking-actions">
+            <button disabled={busy} onClick={() => run(() => api.confirm(appointment.id, crypto.randomUUID()))}>
+              Confirm appointment
+            </button>
+            <button className="btn-danger-ghost" disabled={busy} onClick={() => run(() => api.cancel(appointment.id))}>
+              Release hold
+            </button>
+          </div>
         </>
       )}
       {appointment?.status === 'Confirmed' && (
-        <p className="notice" role="status">Appointment confirmed.</p>
+        <p className="notice" role="status"><span className="status-pill">Confirmed</span> Appointment confirmed.</p>
       )}
       {appointment?.status === 'Cancelled' && (
-        <p role="status">Hold released. The slot is available again.</p>
+        <p className="notice" role="status">Hold released. The slot is available again.</p>
       )}
     </section>
   );
