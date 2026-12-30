@@ -1,0 +1,64 @@
+-- CareSlot PostgreSQL schema (synthetic portfolio data only)
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+CREATE TABLE IF NOT EXISTS patients (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "FullName" varchar(160) NOT NULL,
+    "Phone" varchar(32) NOT NULL,
+    "DateOfBirth" date NULL,
+    "CreatedAt" timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS doctors (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "FullName" varchar(160) NOT NULL,
+    "Speciality" varchar(120) NOT NULL,
+    "IsActive" boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE IF NOT EXISTS slots (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "DoctorId" uuid NOT NULL REFERENCES doctors("Id"),
+    "StartsAt" timestamptz NOT NULL,
+    "EndsAt" timestamptz NOT NULL,
+    CONSTRAINT slots_valid_range CHECK ("EndsAt" > "StartsAt")
+);
+CREATE INDEX IF NOT EXISTS ix_slots_doctor_time ON slots ("DoctorId", "StartsAt", "EndsAt");
+
+CREATE TABLE IF NOT EXISTS appointments (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "SlotId" uuid NOT NULL REFERENCES slots("Id"),
+    "PatientId" uuid NOT NULL REFERENCES patients("Id"),
+    "Status" varchar(24) NOT NULL DEFAULT 'Held'
+        CHECK ("Status" IN ('Held','Confirmed','Cancelled','Expired','Completed','NoShow')),
+    "HoldExpiresAt" timestamptz NULL,
+    "IdempotencyKey" varchar(128) NULL,
+    "CreatedBy" varchar(200) NOT NULL DEFAULT '',
+    "CreatedAt" timestamptz NOT NULL DEFAULT now(),
+    "UpdatedAt" timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_appointments_idempotency
+    ON appointments ("IdempotencyKey") WHERE "IdempotencyKey" IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_appointments_slot_status ON appointments ("SlotId", "Status");
+
+CREATE TABLE IF NOT EXISTS users (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "Email" varchar(200) NOT NULL UNIQUE,
+    "DisplayName" varchar(160) NOT NULL,
+    "Role" varchar(24) NOT NULL CHECK ("Role" IN ('Admin','Receptionist','Doctor','Viewer')),
+    "DoctorId" uuid NULL REFERENCES doctors("Id")
+);
+
+CREATE TABLE IF NOT EXISTS audit_entries (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "EntityType" varchar(80) NOT NULL,
+    "EntityId" uuid NOT NULL,
+    "Action" varchar(80) NOT NULL,
+    "Actor" varchar(200) NOT NULL,
+    "OldValue" text NULL,
+    "NewValue" text NULL,
+    "CreatedAt" timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_audit_entity_time
+    ON audit_entries ("EntityType", "EntityId", "CreatedAt");
