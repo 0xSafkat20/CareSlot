@@ -19,16 +19,19 @@ export default function LoginPage({ onLogin }: { onLogin: (s: Session) => void }
   }
 
   return (
-    <main>
-      <h1>CareSlot sign in</h1>
-      <p>Demo accounts (synthetic): admin@example.test, reception@example.test,
-        doctor@example.test, viewer@example.test — password CareSlotDemo123!</p>
-      <form onSubmit={submit} className="card">
-        <label>Email <input value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-        <label>Password <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+    <main className="login-wrap">
+      <section className="card login-card">
+      <span className="brand"><span className="brand-mark" aria-hidden="true">+</span><span>CareSlot<small>Appointment scheduling</small></span></span>
+      <h1>Sign in</h1>
+      <p className="lede">Book doctor appointments without double-promising a slot. Held slots stay reserved for ten minutes.</p>
+      <form onSubmit={submit}>
+        <label>Email<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <button disabled={busy} type="submit">Sign in</button>
+        <button className="btn-block" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
+      <p className="demo-note"><strong>Demo accounts</strong> (synthetic data): admin@example.test, reception@example.test, doctor@example.test, viewer@example.test — password <strong>CareSlotDemo123!</strong></p>
+      </section>
     </main>
   );
 }

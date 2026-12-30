@@ -36,26 +36,32 @@ export default function WeekCalendarPage() {
 
   return (
     <main>
-      <h1>Week calendar</h1>
-      <p>Available slots. A held slot is reserved for ten minutes and cannot be double-promised.</p>
+      <header className="page-head">
+        <h1>Week calendar</h1>
+        <p>Available doctor slots. A held slot is reserved for ten minutes and cannot be double-promised.</p>
+      </header>
       <div className="toolbar">
-        <button onClick={() => move(-1)}>Previous week</button>
-        <strong>{days[0].toLocaleDateString()} – {days[6].toLocaleDateString()}</strong>
-        <button onClick={() => move(1)}>Next week</button>
+        <button className="btn-ghost" onClick={() => move(-1)}>← Previous week</button>
+        <strong className="range">{days[0].toLocaleDateString()} – {days[6].toLocaleDateString()}</strong>
+        <button className="btn-ghost" onClick={() => move(1)}>Next week →</button>
       </div>
-      {loading && <p>Loading slots...</p>}
+      {loading && <p className="empty" role="status">Loading slots…</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="week">
         {days.map((day) => {
           const daySlots = slots.filter((s) => new Date(s.startsAt).toDateString() === day.toDateString());
           return (
-            <section key={day.toISOString()} className="day">
-              <h2>{day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
+            <section key={day.toISOString()} className={day.toDateString() === new Date().toDateString() ? 'day is-today' : 'day'}>
+              <div className="day-head">
+                <h2>{day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</h2>
+                {daySlots.length > 0 && <span className="day-count">{daySlots.length} open</span>}
+              </div>
               {daySlots.length === 0 && <p className="muted">No slots</p>}
               {daySlots.map((slot) => (
-                <button key={slot.id} className="slotbtn" onClick={() => setSelected(slot)}>
-                  {new Date(slot.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  <br />{slot.doctorName}<br /><span className="muted">{slot.speciality}</span>
+                <button key={slot.id} className={selected?.id === slot.id ? 'slotbtn is-selected' : 'slotbtn'} aria-pressed={selected?.id === slot.id} onClick={() => setSelected(slot)}>
+                  <span className="slot-time">{new Date(slot.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="slot-doctor">{slot.doctorName}</span>
+                  <span className="slot-spec">{slot.speciality}</span>
                 </button>
               ))}
             </section>

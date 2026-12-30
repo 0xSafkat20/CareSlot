@@ -12,23 +12,23 @@ export default function ReportsPage() {
   }, []);
   return (
     <main>
-      <h1>Reports</h1>
+      <header className="page-head"><h1>Reports</h1><p>Appointment load and outcomes by doctor, from live booking data.</p></header>
       {error && <p className="error" role="alert">{error}</p>}
       <h2>Daily load by doctor</h2>
-      {daily.length === 0 && <p>No appointments yet.</p>}
-      <table>
-        <thead><tr><th>Day</th><th>Doctor</th><th>Confirmed</th><th>Held</th><th>Cancelled</th></tr></thead>
+      {daily.length === 0 && <p className="empty">No appointments yet.</p>}
+      <div className="table-wrap"><table>
+        <thead><tr><th>Day</th><th>Doctor</th><th className="num">Confirmed</th><th className="num">Held</th><th className="num">Cancelled</th></tr></thead>
         <tbody>{daily.map((r, i) => (
-          <tr key={i}><td>{r.day}</td><td>{r.doctor}</td><td>{r.confirmed}</td><td>{r.held}</td><td>{r.cancelled}</td></tr>
+          <tr key={i}><td>{r.day}</td><td>{r.doctor}</td><td className="num">{r.confirmed}</td><td className="num">{r.held}</td><td className="num">{r.cancelled}</td></tr>
         ))}</tbody>
-      </table>
+      </table></div>
       <h2>Doctor summary</h2>
-      <table>
-        <thead><tr><th>Doctor</th><th>Offered slots</th><th>Confirmed</th><th>Completed</th><th>No-shows</th></tr></thead>
+      <div className="table-wrap"><table>
+        <thead><tr><th>Doctor</th><th className="num">Offered slots</th><th className="num">Confirmed</th><th className="num">Completed</th><th className="num">No-shows</th></tr></thead>
         <tbody>{doctors.map((r) => (
-          <tr key={r.doctor}><td>{r.doctor}</td><td>{r.offeredSlots}</td><td>{r.confirmed}</td><td>{r.completed}</td><td>{r.noShows}</td></tr>
+          <tr key={r.doctor}><td>{r.doctor}</td><td className="num">{r.offeredSlots}</td><td className="num">{r.confirmed}</td><td className="num">{r.completed}</td><td className="num">{r.noShows}</td></tr>
         ))}</tbody>
-      </table>
+      </table></div>
     </main>
   );
 }

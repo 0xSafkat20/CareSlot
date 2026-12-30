@@ -20,16 +20,18 @@ export default function CalendarPage() {
 
   return (
     <main>
-      <h1>CareSlot</h1>
-      <p>Available doctor slots for the next seven days. A held slot is reserved for ten minutes.</p>
-      {loading && <p>Loading slots...</p>}
+      <header className="page-head">
+        <h1>Available slots</h1>
+        <p>Doctor slots for the next seven days. A held slot is reserved for ten minutes.</p>
+      </header>
+      {loading && <p className="empty" role="status">Loading slots…</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {!loading && !error && slots.length === 0 && <p>No available slots in this window.</p>}
+      {!loading && !error && slots.length === 0 && <p className="empty">No available slots in this window.</p>}
       {slots.map((slot) => (
         <div className="slot" key={slot.id}>
-          <span>
-            <strong>{slot.doctorName}</strong> ({slot.speciality})<br />
-            {new Date(slot.startsAt).toLocaleString()} - {new Date(slot.endsAt).toLocaleTimeString()}
+          <span className="slot-meta">
+            <strong>{slot.doctorName}</strong>
+            <span>{slot.speciality} · {new Date(slot.startsAt).toLocaleString()} – {new Date(slot.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           </span>
           <button onClick={() => setSelected(slot)}>Hold slot</button>
         </div>
