@@ -12,6 +12,7 @@ public sealed class CareSlotDbContext(DbContextOptions<CareSlotDbContext> option
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+    public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -61,6 +62,20 @@ public sealed class CareSlotDbContext(DbContextOptions<CareSlotDbContext> option
             e.Property(u => u.PasswordHash).HasMaxLength(300).IsRequired();
             e.HasIndex(u => u.Email).IsUnique();
             e.Property(u => u.Role).HasConversion<string>().HasMaxLength(24);
+        });
+
+        modelBuilder.Entity<ReminderLog>(e =>
+        {
+            e.ToTable("reminder_logs");
+            e.HasKey(r => r.Id);
+            e.HasOne(r => r.Appointment).WithMany().HasForeignKey(r => r.AppointmentId);
+            e.Property(r => r.Channel).HasMaxLength(32).IsRequired();
+            e.Property(r => r.Kind).HasMaxLength(32).IsRequired();
+            e.Property(r => r.Recipient).HasMaxLength(64).IsRequired();
+            e.Property(r => r.Message).HasMaxLength(500).IsRequired();
+            e.Property(r => r.Status).HasMaxLength(32).IsRequired();
+            e.HasIndex(r => new { r.AppointmentId, r.CreatedAt });
+            e.HasIndex(r => r.ScheduledFor);
         });
 
         modelBuilder.Entity<AuditEntry>(e =>
