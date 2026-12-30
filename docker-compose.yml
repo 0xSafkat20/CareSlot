@@ -24,6 +24,7 @@ services:
     environment:
       ConnectionStrings__CareSlot: Host=db;Port=5432;Database=careslot;Username=careslot;Password=careslot_dev_only
       ASPNETCORE_URLS: http://+:8080
+      Jwt__Key: dev-only-change-me-careslot-local-key-32chars!
     ports:
       - "8080:8080"
     depends_on:

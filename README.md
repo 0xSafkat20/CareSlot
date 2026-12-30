@@ -8,86 +8,88 @@ Clinics and care homes still juggle appointments, caregiver shifts, and patient 
 
 ## Why this is different
 
-Most booking demos check availability and then insert, leaving a gap where two requests both pass the check. CareSlot treats the hold itself as the reservation:
+Most booking demos check availability and then insert, leaving a gap where two requests both pass the check. CareSlot treats the hold itself as the reservation, and defends it at three layers:
 
-- A hold expires after **10 minutes** and releases the slot automatically.
-- Confirmation carries an **idempotency key**, so a retried request returns the original appointment instead of creating a duplicate.
-- Interval overlap is checked as `[start, end)` ranges, so back-to-back appointments are allowed while true overlaps are rejected.
-- Every state change writes an **audit entry** with actor, timestamp, and old/new values.
+- Service layer: interval overlap checked as `[start, end)` ranges, so back-to-back appointments are allowed while true overlaps are rejected; holds expire after **10 minutes** and release automatically.
+- Idempotency: confirmation carries a key, so a retried request returns the original appointment instead of creating a duplicate.
+- Database layer: a PostgreSQL exclusion constraint forbids overlapping slots for one doctor, and a partial unique index allows at most one active (held or confirmed) appointment per slot, even if two API instances race.
+- Every state change writes an **audit entry** with actor, timestamp, and old/new values, viewable in the frontend.
 
-## Implemented so far (about half of the planned MVP)
+## Implemented
 
-- Domain model for patients, doctors, slots, appointments, users, roles, and audit entries.
-- Core booking service with real logic: interval-conflict detection, expiring holds, idempotent confirmation, cancellation, and lazy expiry of stale holds.
-- ASP.NET Core API surface for slot search, hold, confirm, and cancel, with role policies for Admin, Receptionist, Doctor, and Viewer.
-- EF Core `DbContext` with PostgreSQL mappings, unique idempotency index, and overlap-friendly indexes.
-- PostgreSQL schema, synthetic seed data, and reporting queries (daily load, no-shows, doctor utilisation).
-- React + TypeScript frontend scaffold: calendar day view, booking panel, and conflict/error states wired to the API client.
-- Docker Compose for PostgreSQL plus API, GitHub Actions CI for backend build/test and frontend typecheck.
-- xUnit test skeleton covering overlap rules, hold expiry, idempotent confirm, and concurrent hold attempts against the service layer.
+- JWT authentication with PBKDF2-SHA256 hashed passwords and seeded demo users for Admin, Receptionist, Doctor, and Viewer roles; role policies gate viewing versus booking.
+- Core booking service: interval-conflict detection, expiring holds, idempotent confirmation, cancellation, lazy expiry of stale holds.
+- ASP.NET Core API: login, slot search, hold/confirm/cancel, audit trail, daily-load and doctor summary reports.
+- EF Core `DbContext` with PostgreSQL mappings, unique idempotency index, and overlap-friendly indexes; `database/schema.sql` for fresh installs and `database/migrations/001_auth_and_concurrency.sql` as an idempotent upgrade for older databases.
+- React + TypeScript frontend: sign-in, week calendar with previous/next navigation, booking panel with conflict states, audit page, and reports page.
+- Docker Compose for PostgreSQL (schema and seed auto-applied) plus API; GitHub Actions CI for backend build/test and frontend typecheck/build.
+- xUnit unit tests for booking rules plus API integration tests through `WebApplicationFactory` covering login, authorization, hold/confirm idempotency, audit, and reports.
 
-## Roadmap (next half)
+## Demo accounts (synthetic, local only)
 
-1. Authentication issuing JWTs and wiring the seeded users to real sign-in.
-2. EF Core migrations generated and verified against a live PostgreSQL instance.
-3. Full calendar week/month views, doctor shift templates, and recurring slots.
-4. Audit-log viewer and report pages in the frontend.
-5. Optional AI-assisted daily schedule summary, clearly labelled and human-approved, with a non-AI fallback.
-6. API integration tests with a test database, screenshots, and a hosted demo.
+| Email | Role | Password |
+| --- | --- | --- |
+| admin@example.test | Admin | CareSlotDemo123! |
+| reception@example.test | Receptionist | CareSlotDemo123! |
+| doctor@example.test | Doctor | CareSlotDemo123! |
+| viewer@example.test | Viewer | CareSlotDemo123! |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    UI[React + TypeScript<br/>calendar and booking] -->|REST JSON| API[ASP.NET Core API<br/>controllers and policies]
+    UI[React + TypeScript<br/>week calendar, audit, reports] -->|REST JSON + JWT| API[ASP.NET Core API<br/>auth, policies, controllers]
     API --> SVC[Booking service<br/>holds, expiry, idempotency]
-    SVC --> REPO[Repository abstraction]
-    REPO --> EF[EF Core DbContext]
-    EF --> PG[(PostgreSQL<br/>slots, appointments, audit)]
-    SVC --> AUDIT[Audit writer]
-    AUDIT --> PG
+    SVC --> EF[EF Core DbContext]
+    EF --> PG[(PostgreSQL<br/>exclusion constraint, audit)]
     CI[GitHub Actions] --> API
     CI --> UI
 ```
 
 ## Tech stack
 
-C# / ASP.NET Core, EF Core, PostgreSQL, React, TypeScript, Vite, Docker Compose, xUnit, GitHub Actions.
+C# / ASP.NET Core, JWT bearer auth, EF Core, PostgreSQL, React, TypeScript, Vite, Docker Compose, xUnit, GitHub Actions.
 
-## How to run
+## Run on a Windows laptop
 
-Database and API with Docker:
+Install first: Docker Desktop, .NET 8 SDK, Node.js 22 LTS, Git.
 
-```bash
-docker compose up --build
+```powershell
+git clone https://github.com/0xSafkat20/CareSlot.git
+cd CareSlot
+docker compose up --build -d
 ```
 
-The API listens on `http://localhost:8080` and PostgreSQL on `localhost:5432`. Apply `database/schema.sql` then `database/seed.sql` to a fresh database, or let EF Core create the schema once migrations are generated.
+Wait until the API is healthy, then check `http://localhost:8080/health` in a browser. The database schema and synthetic seed (including demo users and seven days of slots) are applied automatically on first start. To reset everything: `docker compose down -v`, then `docker compose up --build -d` again.
 
-Frontend:
+Frontend, in a second terminal:
 
-```bash
-cd frontend
+```powershell
+cd CareSlot\frontend
 npm install
 npm run dev
 ```
 
-Backend tests (requires the .NET SDK):
+Open `http://localhost:5173` and sign in with a demo account above.
 
-```bash
-dotnet test backend/CareSlot.Tests
+Backend tests:
+
+```powershell
+dotnet test backend\CareSlot.Tests
 ```
+
+Without Docker, run PostgreSQL locally, apply `database\schema.sql` then `database\seed.sql`, set `Jwt__Key` to a long random value, and run `dotnet run --project backend\CareSlot.Api`.
 
 ## Project layout
 
 ```text
-backend/CareSlot.Api    API, domain, services, EF Core data layer
-backend/CareSlot.Tests  xUnit tests for booking rules
-database                PostgreSQL schema, seed, reporting queries
-frontend                React + TypeScript calendar and booking UI
+backend/CareSlot.Api    API, JWT auth, domain, services, EF Core data layer
+backend/CareSlot.Tests  xUnit unit and API integration tests
+database                PostgreSQL schema, seed, reports, migrations
+frontend                React + TypeScript week calendar, audit, reports UI
 docs                    Design notes and decisions
 ```
 
-## Status
+## Status and next steps
 
-In progress, roughly half of the planned MVP: the booking core, API shape, schema, and UI scaffold are in place; authentication, verified migrations, reporting pages, and a hosted demo are next.
+Complete planned MVP: authentication, booking core with database-level concurrency guards, week calendar, audit and reports pages, and integration tests are in place. Possible next steps: doctor shift templates with recurring slots, patient management screens, screenshots and a hosted demo, and an optional clearly-labelled AI daily summary with a non-AI fallback.
