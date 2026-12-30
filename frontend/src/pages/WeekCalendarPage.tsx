@@ -16,6 +16,9 @@ export default function WeekCalendarPage() {
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [speciality, setSpeciality] = useState('All');
+  const [jumpDate, setJumpDate] = useState('');
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
     const d = new Date(weekStart); d.setDate(d.getDate() + i); return d;
@@ -29,6 +32,15 @@ export default function WeekCalendarPage() {
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, [weekStart]);
+
+  const specialities = useMemo(
+    () => ['All', ...Array.from(new Set(slots.map((s) => s.speciality))).sort()], [slots]);
+  const visibleSlots = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return slots.filter((s) =>
+      (speciality === 'All' || s.speciality === speciality) &&
+      (q === '' || s.doctorName.toLowerCase().includes(q) || s.speciality.toLowerCase().includes(q)));
+  }, [slots, query, speciality]);
 
   const move = (weeks: number) => {
     const d = new Date(weekStart); d.setDate(d.getDate() + weeks * 7); setWeekStart(d);
@@ -45,11 +57,37 @@ export default function WeekCalendarPage() {
         <strong className="range">{days[0].toLocaleDateString()} – {days[6].toLocaleDateString()}</strong>
         <button className="btn-ghost" onClick={() => move(1)}>Next week →</button>
       </div>
+      <div className="filters" role="search">
+        <label>Search doctor or speciality
+          <input type="search" value={query} placeholder="e.g. Cardiology"
+            onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <label>Speciality
+          <select value={speciality} onChange={(e) => setSpeciality(e.target.value)}>
+            {specialities.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+        <label>Jump to date
+          <input type="date" value={jumpDate} onChange={(e) => {
+            setJumpDate(e.target.value);
+            if (e.target.value) setWeekStart(startOfWeek(new Date(`${e.target.value}T00:00:00`)));
+          }} />
+        </label>
+        {(query || speciality !== 'All') && (
+          <button className="btn-ghost" onClick={() => { setQuery(''); setSpeciality('All'); }}>
+            Clear filters
+          </button>
+        )}
+        <span className="muted" role="status">{visibleSlots.length} slot{visibleSlots.length === 1 ? '' : 's'} shown</span>
+      </div>
       {loading && <p className="empty" role="status">Loading slots…</p>}
+      {!loading && !error && slots.length > 0 && visibleSlots.length === 0 && (
+        <p className="empty">No slots match this search in the selected week.</p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="week">
         {days.map((day) => {
-          const daySlots = slots.filter((s) => new Date(s.startsAt).toDateString() === day.toDateString());
+          const daySlots = visibleSlots.filter((s) => new Date(s.startsAt).toDateString() === day.toDateString());
           return (
             <section key={day.toISOString()} className={day.toDateString() === new Date().toDateString() ? 'day is-today' : 'day'}>
               <div className="day-head">
