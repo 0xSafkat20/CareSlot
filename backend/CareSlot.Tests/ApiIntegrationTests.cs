@@ -1,0 +1,133 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using CareSlot.Api.Data;
+using CareSlot.Api.Domain;
+using CareSlot.Api.Services;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace CareSlot.Tests;
+
+/// <summary>
+/// End-to-end API tests through WebApplicationFactory with an in-memory
+/// database seeded with the same synthetic demo users as database/seed.sql.
+/// </summary>
+public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Factory>
+{
+    public sealed class Factory : WebApplicationFactory<Program>
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseSetting("Jwt:Key", "integration-test-key-at-least-32-characters-long!");
+            builder.ConfigureServices(services =>
+            {
+                var descriptor = services.SingleOrDefault(
+                    d => d.ServiceType == typeof(DbContextOptions<CareSlotDbContext>));
+                if (descriptor is not null) services.Remove(descriptor);
+                services.AddDbContext<CareSlotDbContext>(o => o.UseInMemoryDatabase("careslot-tests"));
+                using var scope = services.BuildServiceProvider().CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<CareSlotDbContext>();
+                db.Database.EnsureCreated();
+                if (!db.Users.Any())
+                {
+                    db.Users.Add(new AppUser
+                    {
+                        Email = "reception@example.test",
+                        DisplayName = "Example Receptionist",
+                        PasswordHash = PasswordHasher.Hash("CareSlotDemo123!"),
+                        Role = UserRole.Receptionist,
+                    });
+                    var doctor = new Doctor { FullName = "Dr Example Rahman", Speciality = "General Medicine" };
+                    var patient = new Patient { FullName = "Example Patient One", Phone = "01000000001" };
+                    var start = DateTimeOffset.UtcNow.AddDays(1);
+                    db.Doctors.Add(doctor);
+                    db.Patients.Add(patient);
+                    db.Slots.Add(new Slot { DoctorId = doctor.Id, StartsAt = start, EndsAt = start.AddMinutes(30) });
+                    db.SaveChanges();
+                    PatientId = patient.Id;
+                }
+            });
+        }
+
+        public Guid PatientId { get; private set; }
+    }
+
+    private readonly Factory _factory;
+    public ApiIntegrationTests(Factory factory) => _factory = factory;
+
+    private async Task<HttpClient> SignedInClientAsync()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login",
+            new { email = "reception@example.test", password = "CareSlotDemo123!" });
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", body!["token"].ToString());
+        return client;
+    }
+
+    [Fact]
+    public async Task Health_is_public()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Slots_require_authentication()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync(
+            $"/api/appointments/slots?from={DateTimeOffset.UtcNow:O}&to={DateTimeOffset.UtcNow.AddDays(7):O}");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Wrong_password_is_rejected()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login",
+            new { email = "reception@example.test", password = "wrong" });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_hold_confirm_and_audit_flow()
+    {
+        var client = await SignedInClientAsync();
+        var from = DateTimeOffset.UtcNow;
+        var slots = await client.GetFromJsonAsync<List<Dictionary<string, object>>>(
+            $"/api/appointments/slots?from={from:O}&to={from.AddDays(7):O}");
+        Assert.NotNull(slots);
+        Assert.NotEmpty(slots!);
+        var slotId = slots[0]["id"].ToString();
+
+        var hold = await client.PostAsJsonAsync("/api/appointments/hold",
+            new { slotId, patientId = _factory.PatientId });
+        Assert.Equal(HttpStatusCode.Created, hold.StatusCode);
+        var held = await hold.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+        var appointmentId = held!["id"].ToString();
+
+        var confirm = await client.PostAsJsonAsync($"/api/appointments/{appointmentId}/confirm",
+            new { idempotencyKey = "integration-key-1" });
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        // Retried confirm with the same key returns the same appointment.
+        var retry = await client.PostAsJsonAsync($"/api/appointments/{appointmentId}/confirm",
+            new { idempotencyKey = "integration-key-1" });
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+
+        var audit = await client.GetFromJsonAsync<List<Dictionary<string, object>>>("/api/insights/audit");
+        Assert.NotNull(audit);
+        Assert.Contains(audit!, a => a["action"].ToString() == "Confirmed");
+
+        var reports = await client.GetAsync("/api/insights/reports/doctors");
+        Assert.Equal(HttpStatusCode.OK, reports.StatusCode);
+    }
+}
