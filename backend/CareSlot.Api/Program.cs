@@ -1,7 +1,10 @@
+using System.Text;
 using CareSlot.Api.Data;
 using CareSlot.Api.Domain;
 using CareSlot.Api.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,11 +13,26 @@ builder.Services.AddDbContext<CareSlotDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("CareSlot")));
 builder.Services.AddScoped<IBookingStore, EfBookingStore>();
 builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
-// Authentication issuing JWTs is the next milestone; policies already
-// describe the intended role split so endpoints are shaped correctly.
-builder.Services.AddAuthentication();
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("Jwt:Key is not configured. Set Jwt__Key in the environment.");
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "CareSlot",
+            ValidAudience = builder.Configuration["Jwt:Audience"] ?? "CareSlot",
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ClockSkew = TimeSpan.FromMinutes(1),
+        };
+    });
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("CanView", policy => policy.RequireRole(
@@ -35,3 +53,6 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.Run();
+
+// Exposed for WebApplicationFactory integration tests.
+public partial class Program { }
