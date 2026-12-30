@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS users (
     "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "Email" varchar(200) NOT NULL UNIQUE,
     "DisplayName" varchar(160) NOT NULL,
+    "PasswordHash" varchar(300) NOT NULL DEFAULT '',
     "Role" varchar(24) NOT NULL CHECK ("Role" IN ('Admin','Receptionist','Doctor','Viewer')),
     "DoctorId" uuid NULL REFERENCES doctors("Id")
 );
@@ -62,3 +63,19 @@ CREATE TABLE IF NOT EXISTS audit_entries (
 );
 CREATE INDEX IF NOT EXISTS ix_audit_entity_time
     ON audit_entries ("EntityType", "EntityId", "CreatedAt");
+
+-- True database-level concurrency guards (require btree_gist, created above):
+-- 1) A doctor can never have two overlapping slots.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'excl_slots_doctor_overlap') THEN
+        ALTER TABLE slots ADD CONSTRAINT excl_slots_doctor_overlap
+            EXCLUDE USING gist ("DoctorId" WITH =,
+                tstzrange("StartsAt", "EndsAt", '[)') WITH &&);
+    END IF;
+END $$;
+
+-- 2) A slot can have at most one active (held or confirmed) appointment,
+--    even if two API instances race past the service-layer check.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_appointments_one_active_per_slot
+    ON appointments ("SlotId") WHERE "Status" IN ('Held', 'Confirmed');
