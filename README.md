@@ -19,9 +19,10 @@ Most booking demos check availability and then insert, leaving a gap where two r
 
 - JWT authentication with PBKDF2-SHA256 hashed passwords and seeded demo users for Admin, Receptionist, Doctor, and Viewer roles; role policies gate viewing versus booking.
 - Core booking service: interval-conflict detection, expiring holds, idempotent confirmation, cancellation, lazy expiry of stale holds.
-- ASP.NET Core API: login, slot search, hold/confirm/cancel, audit trail, daily-load and doctor summary reports.
+- ASP.NET Core API: login, slot search, hold/confirm/cancel, audit trail, mock confirmation/reminder message log, daily-load and doctor summary reports.
+- Booking messages (mock only, nothing is really sent): confirming queues a confirmation immediately and a reminder scheduled 24 hours before the slot in `reminder_logs`; cancelling a confirmed appointment queues a cancellation notice. Idempotent confirm retries do not duplicate messages. A real SMS/email provider can replace the mock channel later.
 - EF Core `DbContext` with PostgreSQL mappings, unique idempotency index, and overlap-friendly indexes; `database/schema.sql` for fresh installs and `database/migrations/001_auth_and_concurrency.sql` as an idempotent upgrade for older databases.
-- React + TypeScript frontend: sign-in, week calendar with previous/next navigation, booking panel with conflict states, audit page, and reports page.
+- React + TypeScript frontend: sign-in, week calendar with previous/next navigation, doctor/speciality search, speciality filter and jump-to-date, booking panel with conflict states, reminders page, audit page, and reports page.
 - Docker Compose for PostgreSQL (schema and seed auto-applied) plus API; GitHub Actions CI for backend build/test and frontend typecheck/build.
 - xUnit unit tests for booking rules plus API integration tests through `WebApplicationFactory` covering login, authorization, hold/confirm idempotency, audit, and reports.
 
@@ -38,7 +39,7 @@ Most booking demos check availability and then insert, leaving a gap where two r
 
 ```mermaid
 flowchart LR
-    UI[React + TypeScript<br/>week calendar, audit, reports] -->|REST JSON + JWT| API[ASP.NET Core API<br/>auth, policies, controllers]
+    UI[React + TypeScript<br/>week calendar, search, reminders, audit, reports] -->|REST JSON + JWT| API[ASP.NET Core API<br/>auth, policies, controllers]
     API --> SVC[Booking service<br/>holds, expiry, idempotency]
     SVC --> EF[EF Core DbContext]
     EF --> PG[(PostgreSQL<br/>exclusion constraint, audit)]
@@ -60,7 +61,7 @@ cd CareSlot
 docker compose up --build -d
 ```
 
-Wait until the API is healthy, then check `http://localhost:8080/health` in a browser. The database schema and synthetic seed (including demo users and seven days of slots) are applied automatically on first start. To reset everything: `docker compose down -v`, then `docker compose up --build -d` again.
+Wait until the API is healthy, then check `http://localhost:8080/health` in a browser. The database schema and synthetic seed (including demo users and fourteen days of slots) are applied automatically on first start. To reset everything: `docker compose down -v`, then `docker compose up --build -d` again.
 
 Frontend, in a second terminal:
 
@@ -86,10 +87,10 @@ Without Docker, run PostgreSQL locally, apply `database\schema.sql` then `databa
 backend/CareSlot.Api    API, JWT auth, domain, services, EF Core data layer
 backend/CareSlot.Tests  xUnit unit and API integration tests
 database                PostgreSQL schema, seed, reports, migrations
-frontend                React + TypeScript week calendar, audit, reports UI
+frontend                React + TypeScript week calendar, search, reminders, audit, reports UI
 docs                    Design notes and decisions
 ```
 
 ## Status and next steps
 
-Complete planned MVP: authentication, booking core with database-level concurrency guards, week calendar, audit and reports pages, and integration tests are in place. Possible next steps: doctor shift templates with recurring slots, patient management screens, screenshots and a hosted demo, and an optional clearly-labelled AI daily summary with a non-AI fallback.
+Complete planned MVP plus richer synthetic seed (8 doctors across 8 specialities, 10 patients, 14 days of morning/afternoon slots skipping Fridays), doctor/speciality search with date filter, and a mock confirmation/reminder log. Authentication, booking core with database-level concurrency guards, week calendar, reminders, audit and reports pages, and integration tests are in place. Possible next steps: doctor shift templates with recurring slots, patient management screens, screenshots and a hosted demo, and an optional clearly-labelled AI daily summary with a non-AI fallback.
