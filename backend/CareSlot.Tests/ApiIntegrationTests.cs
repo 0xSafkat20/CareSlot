@@ -83,8 +83,10 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
     public async Task Slots_require_authentication()
     {
         var client = _factory.CreateClient();
+        var from = Uri.EscapeDataString(DateTimeOffset.UtcNow.ToString("O"));
+        var to = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(7).ToString("O"));
         var response = await client.GetAsync(
-            $"/api/appointments/slots?from={DateTimeOffset.UtcNow:O}&to={DateTimeOffset.UtcNow.AddDays(7):O}");
+            $"/api/appointments/slots?from={from}&to={to}");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
@@ -101,9 +103,13 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
     public async Task Login_hold_confirm_and_audit_flow()
     {
         var client = await SignedInClientAsync();
-        var from = DateTimeOffset.UtcNow;
+        // Escape the round-trip timestamps: an unescaped "+00:00" offset is
+        // decoded as a space in the query string and fails model binding (400).
+        var now = DateTimeOffset.UtcNow;
+        var from = Uri.EscapeDataString(now.ToString("O"));
+        var to = Uri.EscapeDataString(now.AddDays(7).ToString("O"));
         var slots = await client.GetFromJsonAsync<List<Dictionary<string, object>>>(
-            $"/api/appointments/slots?from={from:O}&to={from.AddDays(7):O}");
+            $"/api/appointments/slots?from={from}&to={to}");
         Assert.NotNull(slots);
         Assert.NotEmpty(slots!);
         var slotId = slots[0]["id"].ToString();
