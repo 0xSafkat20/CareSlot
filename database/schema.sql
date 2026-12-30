@@ -64,6 +64,21 @@ CREATE TABLE IF NOT EXISTS audit_entries (
 CREATE INDEX IF NOT EXISTS ix_audit_entity_time
     ON audit_entries ("EntityType", "EntityId", "CreatedAt");
 
+CREATE TABLE IF NOT EXISTS reminder_logs (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "AppointmentId" uuid NOT NULL REFERENCES appointments("Id"),
+    "Channel" varchar(32) NOT NULL DEFAULT 'MockSms',
+    "Kind" varchar(32) NOT NULL CHECK ("Kind" IN ('Confirmation','Reminder','Cancellation')),
+    "Recipient" varchar(64) NOT NULL,
+    "Message" varchar(500) NOT NULL,
+    "Status" varchar(32) NOT NULL DEFAULT 'QueuedMock',
+    "ScheduledFor" timestamptz NOT NULL,
+    "CreatedAt" timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_reminder_logs_appointment_time
+    ON reminder_logs ("AppointmentId", "CreatedAt");
+CREATE INDEX IF NOT EXISTS ix_reminder_logs_scheduled ON reminder_logs ("ScheduledFor");
+
 -- True database-level concurrency guards (require btree_gist, created above):
 -- 1) A doctor can never have two overlapping slots.
 DO $$
