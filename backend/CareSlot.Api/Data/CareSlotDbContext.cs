@@ -58,6 +58,7 @@ public sealed class CareSlotDbContext(DbContextOptions<CareSlotDbContext> option
             e.ToTable("users");
             e.HasKey(u => u.Id);
             e.Property(u => u.Email).HasMaxLength(200).IsRequired();
+            e.Property(u => u.PasswordHash).HasMaxLength(300).IsRequired();
             e.HasIndex(u => u.Email).IsUnique();
             e.Property(u => u.Role).HasConversion<string>().HasMaxLength(24);
         });
