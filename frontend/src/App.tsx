@@ -16,13 +16,14 @@ export default function App() {
 
   return (
     <>
-      <nav className="nav">
-        <strong>CareSlot</strong>
-        <button onClick={() => setTab('calendar')}>Week calendar</button>
-        <button onClick={() => setTab('audit')}>Audit</button>
-        <button onClick={() => setTab('reports')}>Reports</button>
-        <span className="muted">{session ? `${session.displayName} (${session.role})` : ''}</span>
-        <button onClick={() => { setToken(null); setSession(null); }}>Sign out</button>
+      <nav className="nav" aria-label="Primary">
+        <span className="brand"><span className="brand-mark" aria-hidden="true">+</span><span>CareSlot<small>Appointment scheduling</small></span></span>
+        <button className="btn-tab" aria-current={tab === 'calendar' ? 'page' : undefined} onClick={() => setTab('calendar')}>Week calendar</button>
+        <button className="btn-tab" aria-current={tab === 'audit' ? 'page' : undefined} onClick={() => setTab('audit')}>Audit</button>
+        <button className="btn-tab" aria-current={tab === 'reports' ? 'page' : undefined} onClick={() => setTab('reports')}>Reports</button>
+        <span className="spacer" />
+        {session && <span className="user-chip">{session.displayName} · {session.role}</span>}
+        <button className="btn-ghost" onClick={() => { setToken(null); setSession(null); }}>Sign out</button>
       </nav>
       {tab === 'calendar' && <WeekCalendarPage />}
       {tab === 'audit' && <AuditPage />}
