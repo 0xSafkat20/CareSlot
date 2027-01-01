@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, setToken, type Session } from '../api/client';
+import { api, saveSession, type Session } from '../api/client';
 
 export default function LoginPage({ onLogin }: { onLogin: (s: Session) => void }) {
   const [email, setEmail] = useState('reception@example.test');
@@ -11,7 +11,7 @@ export default function LoginPage({ onLogin }: { onLogin: (s: Session) => void }
     e.preventDefault(); setBusy(true); setError(null);
     try {
       const session = await api.login(email, password);
-      setToken(session.token);
+      saveSession(session);
       onLogin(session);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed.');
