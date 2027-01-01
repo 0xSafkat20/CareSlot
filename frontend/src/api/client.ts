@@ -7,8 +7,34 @@ export interface DoctorReport { doctor: string; offeredSlots: number; confirmed:
 export interface ReminderLog { id: string; appointmentId: string; channel: string; kind: string; recipient: string; message: string; status: string; scheduledFor: string; createdAt: string; doctor: string | null; appointmentStartsAt: string | null; }
 
 const TOKEN_KEY = 'careslot-token';
+const SESSION_KEY = 'careslot-session';
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t: string | null) => t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY);
+
+/** Persist the whole session so a page refresh restores name/role and sign-out has state to clear. */
+export function getSession(): Session | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) { setToken(null); return null; } // legacy token-only storage: force clean re-login
+    const session = JSON.parse(raw) as Session;
+    if (!session.token || new Date(session.expiresAt).getTime() <= Date.now()) {
+      clearSession();
+      return null;
+    }
+    return session;
+  } catch { clearSession(); return null; }
+}
+export function saveSession(session: Session) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  setToken(session.token);
+}
+export function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
+  setToken(null);
+}
+
+/** Fired when the API rejects the token (expired/revoked) so App can return to login. */
+export const UNAUTHORIZED_EVENT = 'careslot:unauthorized';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = getToken();
@@ -17,6 +43,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   });
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      clearSession();
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error ?? `Request failed: ${response.status}`);
   }
