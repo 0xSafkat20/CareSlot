@@ -40,7 +40,7 @@ export default function App() {
         <span className="user-chip">{session.displayName} · {session.role}</span>
         <button className="btn-ghost" onClick={signOut}>Sign out</button>
       </nav>
-      {tab === 'calendar' && <WeekCalendarPage />}
+      {tab === 'calendar' && <WeekCalendarPage role={session.role} />}
       {tab === 'reminders' && <RemindersPage />}
       {tab === 'audit' && <AuditPage />}
       {tab === 'reports' && <ReportsPage />}
