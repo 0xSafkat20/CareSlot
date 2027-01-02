@@ -20,7 +20,31 @@ export interface AppointmentFilters {
   search?: string; date?: string; doctorId?: string; status?: string;
   page?: number; pageSize?: number;
 }
+export interface Patient { id: string; fullName: string; phone: string; }
+export interface WaitlistEntry {
+  id: string; patientId: string; patientName: string; patientPhone: string;
+  doctorId: string; doctorName: string; speciality: string;
+  preferredDate: string | null; note: string | null; status: string;
+  offeredSlotId: string | null; offeredStartsAt: string | null;
+  promotedAppointmentId: string | null; offerExpiresAt: string | null;
+  createdAt: string;
+}
+export interface BookingOutcome {
+  appointment: Appointment; promotedWaitlist: WaitlistEntry | null;
+}
 export interface VisitNote { id: string; appointmentId: string; summary: string; plan: string | null; version: number; authorEmail: string; createdAt: string; updatedAt: string; }
+export interface Patient { id: string; fullName: string; phone: string; }
+export interface WaitlistEntry {
+  id: string; patientId: string; patientName: string; patientPhone: string;
+  doctorId: string; doctorName: string; speciality: string;
+  preferredDate: string | null; note: string | null; status: string;
+  offeredSlotId: string | null; offeredStartsAt: string | null;
+  promotedAppointmentId: string | null; offerExpiresAt: string | null;
+  createdAt: string;
+}
+export interface BookingOutcome {
+  appointment: Appointment; promotedWaitlist: WaitlistEntry | null;
+}
 export interface VisitNoteHistory { version: number; action: string; actor: string; oldValue: string | null; newValue: string | null; createdAt: string; }
 
 /** HTTP failure carrying its status, so callers can tell "no note yet" (404) from real errors. */
@@ -78,14 +102,32 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   login: (email: string, password: string) =>
     request<Session>('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  searchSlots: (from: Date, to: Date) =>
-    request<Slot[]>(`/api/appointments/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),
+  searchSlots: (from: Date, to: Date, doctorId?: string) =>
+    request<Slot[]>(`/api/appointments/slots?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${doctorId ? `&doctorId=${doctorId}` : ''}`),
   hold: (slotId: string, patientId: string) =>
     request<Appointment>('/api/appointments/hold', { method: 'POST', body: JSON.stringify({ slotId, patientId }) }),
   confirm: (id: string, idempotencyKey: string) =>
     request<Appointment>(`/api/appointments/${id}/confirm`, { method: 'POST', body: JSON.stringify({ idempotencyKey }) }),
-  cancel: (id: string) =>
-    request<Appointment>(`/api/appointments/${id}/cancel`, { method: 'POST' }),
+  cancel: async (id: string) =>
+    (await request<BookingOutcome>(`/api/appointments/${id}/cancel`, { method: 'POST' })).appointment,
+  cancelWithOutcome: (id: string) =>
+    request<BookingOutcome>(`/api/appointments/${id}/cancel`, { method: 'POST' }),
+  reschedule: (id: string, newSlotId: string) =>
+    request<BookingOutcome>(`/api/appointments/${id}/reschedule`, {
+      method: 'POST', body: JSON.stringify({ newSlotId }),
+    }),
+  patients: (search?: string) =>
+    request<Patient[]>(`/api/appointments/patients${search ? `?search=${encodeURIComponent(search)}` : ''}`),
+  waitlist: (doctorId?: string) =>
+    request<WaitlistEntry[]>(`/api/waitlist${doctorId ? `?doctorId=${doctorId}` : ''}`),
+  joinWaitlist: (patientId: string, doctorId: string, preferredDate: string | null, note: string | null) =>
+    request<WaitlistEntry>('/api/waitlist', {
+      method: 'POST', body: JSON.stringify({ patientId, doctorId, preferredDate, note }),
+    }),
+  cancelWaitlist: (id: string) =>
+    request<WaitlistEntry>(`/api/waitlist/${id}/cancel`, { method: 'POST' }),
+  acceptWaitlist: (id: string) =>
+    request<BookingOutcome>(`/api/waitlist/${id}/accept`, { method: 'POST' }),
   audit: () => request<AuditEntry[]>('/api/insights/audit?take=100'),
   reminders: () => request<ReminderLog[]>('/api/insights/reminders?take=100'),
   dailyLoad: () => request<DailyLoad[]>('/api/insights/reports/daily-load'),

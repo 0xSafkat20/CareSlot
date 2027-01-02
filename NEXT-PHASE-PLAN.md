@@ -47,6 +47,7 @@ appears immediately, no manual refresh. Sign in again → chip shows your role.
 
 - Permission-matrix integration tests: every endpoint × 4 roles → expected
   200/401/403 table. This is your strongest interview artefact. (Visit-note endpoints covered 2027-01-02; booking/insights matrix still TODO.)
+- [x] Waitlist + reschedule done 2027-01-02: conflict-safe reschedule (audited, mock message), FIFO waitlist join/list/cancel, cancellation/reschedule offers freed slot to earliest matching entry as 10-minute hold, accept confirms idempotently, expired/declined offers promote next (lazy sweeper), Doctor own-only RBAC, migration 004, unit + integration tests, appointments-page UI.
 - [x] Appointments list + search done 2027-01-02: `GET /api/appointments` (search name/phone, date/doctor/status filters, pagination, Doctor own-only, Viewer excluded) + frontend Appointments page reopening the visit-note editor; RBAC/filter/pagination tests (`AppointmentsListTests`).
 - Doctor sees only own appointments; Viewer read-only enforced in UI
   (hide booking panel) **and** API (already CanBook).
