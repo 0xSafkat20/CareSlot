@@ -55,7 +55,7 @@ appears immediately, no manual refresh. Sign in again → chip shows your role.
 ## 3. Audit & reports upgrade (Week 2)
 
 - Audit: filter by actor/entity/date, pagination, export CSV; show old→new diff view.
-- [x] Visit notes with versioned history (every edit = new audit row) — done 2027-01-02: `VisitNote` entity + migration 003, CanViewNotes/CanWriteNotes policies (Viewer excluded, Doctor own-appointments only via `doctor_id` claim), history endpoint, RBAC permission-matrix tests (`VisitNoteRbacTests`). Frontend note editor still TODO.
+- [x] Visit notes with versioned history (every edit = new audit row) — done 2027-01-02: `VisitNote` entity + migration 003, CanViewNotes/CanWriteNotes policies (Viewer excluded, Doctor own-appointments only via `doctor_id` claim), history endpoint, RBAC permission-matrix tests (`VisitNoteRbacTests`). Frontend note editor done 2027-01-02 (`VisitNoteEditor` in booking panel on confirmed appointments: view/edit/history, loading/error/retry, role-aware read-only/no-access states; `npm run build` green).
 - Reports: date-range picker, no-show rate, slot utilisation %, cancellation reasons; SQL in `database/reports.sql` kept in sync; add indexes proven by `EXPLAIN ANALYZE` notes in README.
 - Data-quality guardrails: reject past bookings, duplicate patient phone warning, overlapping patient appointments.
 
