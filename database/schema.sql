@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS reminder_logs (
     "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     "AppointmentId" uuid NOT NULL REFERENCES appointments("Id"),
     "Channel" varchar(32) NOT NULL DEFAULT 'MockSms',
-    "Kind" varchar(32) NOT NULL CHECK ("Kind" IN ('Confirmation','Reminder','Cancellation')),
+    "Kind" varchar(32) NOT NULL CHECK ("Kind" IN ('Confirmation','Reminder','Cancellation','Reschedule','WaitlistOffer')),
     "Recipient" varchar(64) NOT NULL,
     "Message" varchar(500) NOT NULL,
     "Status" varchar(32) NOT NULL DEFAULT 'QueuedMock',
@@ -105,3 +105,24 @@ CREATE TABLE IF NOT EXISTS visit_notes (
     "CreatedAt" timestamptz NOT NULL DEFAULT now(),
     "UpdatedAt" timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+    "Id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "PatientId" uuid NOT NULL REFERENCES patients("Id"),
+    "DoctorId" uuid NOT NULL REFERENCES doctors("Id"),
+    "PreferredDate" date NULL,
+    "Note" varchar(500) NULL,
+    "Status" varchar(24) NOT NULL DEFAULT 'Waiting'
+        CHECK ("Status" IN ('Waiting','Offered','Accepted','Cancelled','Expired')),
+    "OfferedSlotId" uuid NULL REFERENCES slots("Id"),
+    "PromotedAppointmentId" uuid NULL REFERENCES appointments("Id"),
+    "OfferExpiresAt" timestamptz NULL,
+    "CreatedBy" varchar(200) NOT NULL DEFAULT '',
+    "CreatedAt" timestamptz NOT NULL DEFAULT now(),
+    "UpdatedAt" timestamptz NOT NULL DEFAULT now()
+);
+-- FIFO promotion scan: earliest Waiting entry per doctor.
+CREATE INDEX IF NOT EXISTS ix_waitlist_doctor_status_created
+    ON waitlist_entries ("DoctorId", "Status", "CreatedAt");
+CREATE INDEX IF NOT EXISTS ix_waitlist_patient_status
+    ON waitlist_entries ("PatientId", "Status");
+
