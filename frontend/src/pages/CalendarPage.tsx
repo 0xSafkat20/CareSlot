@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type Appointment, type Slot } from '../api/client';
+import { api, getSession, type Appointment, type Slot } from '../api/client';
 import BookingPanel from '../components/BookingPanel';
 
 export default function CalendarPage() {
@@ -40,6 +40,7 @@ export default function CalendarPage() {
         <BookingPanel
           slot={selected}
           appointment={appointment}
+          role={getSession()?.role ?? 'Viewer'}
           onAppointment={setAppointment}
           onError={setError}
         />
