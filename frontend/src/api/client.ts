@@ -5,6 +5,13 @@ export interface AuditEntry { id: string; entityType: string; entityId: string; 
 export interface DailyLoad { doctor: string; day: string; confirmed: number; held: number; cancelled: number; }
 export interface DoctorReport { doctor: string; offeredSlots: number; confirmed: number; noShows: number; completed: number; }
 export interface ReminderLog { id: string; appointmentId: string; channel: string; kind: string; recipient: string; message: string; status: string; scheduledFor: string; createdAt: string; doctor: string | null; appointmentStartsAt: string | null; }
+export interface VisitNote { id: string; appointmentId: string; summary: string; plan: string | null; version: number; authorEmail: string; createdAt: string; updatedAt: string; }
+export interface VisitNoteHistory { version: number; action: string; actor: string; oldValue: string | null; newValue: string | null; createdAt: string; }
+
+/** HTTP failure carrying its status, so callers can tell "no note yet" (404) from real errors. */
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) { super(message); }
+}
 
 const TOKEN_KEY = 'careslot-token';
 const SESSION_KEY = 'careslot-session';
@@ -48,7 +55,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.error ?? `Request failed: ${response.status}`);
+    throw new ApiError(body.error ?? `Request failed: ${response.status}`, response.status);
   }
   return response.json() as Promise<T>;
 }
@@ -68,4 +75,13 @@ export const api = {
   reminders: () => request<ReminderLog[]>('/api/insights/reminders?take=100'),
   dailyLoad: () => request<DailyLoad[]>('/api/insights/reports/daily-load'),
   doctorReports: () => request<DoctorReport[]>('/api/insights/reports/doctors'),
+  // Visit notes: 404 means "no note yet" (or appointment gone); 403 = role/ownership.
+  visitNote: (appointmentId: string) =>
+    request<VisitNote>(`/api/appointments/${appointmentId}/visit-note`),
+  saveVisitNote: (appointmentId: string, summary: string, plan: string | null) =>
+    request<VisitNote>(`/api/appointments/${appointmentId}/visit-note`, {
+      method: 'PUT', body: JSON.stringify({ summary, plan }),
+    }),
+  visitNoteHistory: (appointmentId: string) =>
+    request<VisitNoteHistory[]>(`/api/appointments/${appointmentId}/visit-note/history`),
 };
