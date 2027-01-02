@@ -110,6 +110,23 @@ public sealed class AppointmentsController(BookingService booking, CareSlotDbCon
     }
 
 
+    /// <summary>Patient picker for booking/waitlist forms (Admin/Receptionist).</summary>
+    [HttpGet("patients")]
+    [Authorize(Policy = "CanBook")]
+    public async Task<ActionResult<IReadOnlyList<PatientResponse>>> Patients(
+        [FromQuery] string? search, CancellationToken ct)
+    {
+        var query = db.Patients.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(p =>
+                p.FullName.ToLower().Contains(term) || p.Phone.Contains(term));
+        }
+        var patients = await query.OrderBy(p => p.FullName).Take(50).ToListAsync(ct);
+        return Ok(patients.Select(p => new PatientResponse(p.Id, p.FullName, p.Phone)).ToList());
+    }
+
     [HttpGet("slots")]
     [Authorize(Policy = "CanView")]
     public async Task<ActionResult<IReadOnlyList<SlotResponse>>> SearchSlots(
@@ -153,14 +170,52 @@ public sealed class AppointmentsController(BookingService booking, CareSlotDbCon
     }
 
     [HttpPost("{id:guid}/cancel")]
-    [Authorize(Policy = "CanBook")]
-    public async Task<ActionResult<AppointmentResponse>> Cancel(Guid id, CancellationToken ct)
+    [Authorize(Policy = "CanViewNotes")]
+    public async Task<ActionResult<BookingOutcomeResponse>> Cancel(Guid id, CancellationToken ct)
     {
+        if (await DoctorOwnsAppointmentAsync(id, ct) == false) return Forbid();
         try
         {
-            var appointment = await booking.CancelAsync(id, Actor, ct);
-            return Ok(AppointmentResponse.From(appointment));
+            var outcome = await booking.CancelWithPromotionAsync(id, Actor, ct);
+            return Ok(BookingOutcomeResponse.From(outcome));
         }
         catch (BookingNotFoundException ex) { return NotFound(new { error = ex.Message }); }
+    }
+
+    /// <summary>
+    /// Reschedule a confirmed appointment to a new slot (conflict-safe,
+    /// audited). Admin/Receptionist any; Doctor only own appointments and
+    /// only onto their own slots. The freed slot is offered to the waitlist.
+    /// </summary>
+    [HttpPost("{id:guid}/reschedule")]
+    [Authorize(Policy = "CanViewNotes")]
+    public async Task<ActionResult<BookingOutcomeResponse>> Reschedule(
+        Guid id, RescheduleAppointmentRequest request, CancellationToken ct)
+    {
+        if (await DoctorOwnsAppointmentAsync(id, ct) == false) return Forbid();
+        if (User.IsInRole(nameof(UserRole.Doctor)))
+        {
+            var newSlotDoctor = await db.Slots.AsNoTracking()
+                .Where(s => s.Id == request.NewSlotId)
+                .Select(s => (Guid?)s.DoctorId).FirstOrDefaultAsync(ct);
+            if (newSlotDoctor is not null && newSlotDoctor != DoctorClaimId) return Forbid();
+        }
+        try
+        {
+            var outcome = await booking.RescheduleAsync(
+                new RescheduleRequest(id, request.NewSlotId, Actor), ct);
+            return Ok(BookingOutcomeResponse.From(outcome));
+        }
+        catch (BookingNotFoundException ex) { return NotFound(new { error = ex.Message }); }
+        catch (BookingConflictException ex) { return Conflict(new { error = ex.Message }); }
+    }
+
+    /// <summary>True/false for a Doctor; null when not a Doctor (no scoping).</summary>
+    private async Task<bool?> DoctorOwnsAppointmentAsync(Guid appointmentId, CancellationToken ct)
+    {
+        if (!User.IsInRole(nameof(UserRole.Doctor))) return null;
+        if (DoctorClaimId is not { } own) return false;
+        return await db.Appointments.AsNoTracking()
+            .AnyAsync(a => a.Id == appointmentId && a.Slot!.DoctorId == own, ct);
     }
 }
