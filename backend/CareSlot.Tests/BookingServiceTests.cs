@@ -19,6 +19,9 @@ public sealed class BookingServiceTests
         public List<Appointment> Appointments { get; } = [];
         public List<AuditEntry> Audit { get; } = [];
         public List<ReminderLog> Reminders { get; } = [];
+        public List<Patient> Patients { get; } = [];
+        public List<Doctor> Doctors { get; } = [];
+        public List<WaitlistEntry> Waitlist { get; } = [];
 
         public Task<Slot?> FindSlotAsync(Guid slotId, CancellationToken ct = default)
             => Task.FromResult(Slots.FirstOrDefault(s => s.Id == slotId));
@@ -56,6 +59,25 @@ public sealed class BookingServiceTests
             return Task.CompletedTask;
         }
 
+        public Task<Patient?> FindPatientAsync(Guid id, CancellationToken ct = default)
+            => Task.FromResult(Patients.FirstOrDefault(p => p.Id == id));
+
+        public Task<Doctor?> FindDoctorAsync(Guid id, CancellationToken ct = default)
+            => Task.FromResult(Doctors.FirstOrDefault(d => d.Id == id));
+
+        public Task<WaitlistEntry?> FindWaitlistEntryAsync(Guid id, CancellationToken ct = default)
+            => Task.FromResult(Waitlist.FirstOrDefault(w => w.Id == id));
+
+        public Task<IReadOnlyList<WaitlistEntry>> ListWaitlistAsync(Guid? doctorId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<WaitlistEntry>>(
+                Waitlist.Where(w => doctorId == null || w.DoctorId == doctorId).ToList());
+
+        public Task AddWaitlistEntryAsync(WaitlistEntry entry, CancellationToken ct = default)
+        {
+            lock (_gate) Waitlist.Add(entry);
+            return Task.CompletedTask;
+        }
+
         public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
@@ -73,6 +95,7 @@ public sealed class BookingServiceTests
             EndsAt = Day.AddHours(1).AddMinutes(30)
         };
         store.Slots.Add(slot);
+        store.Doctors.Add(doctor);
         var clock = new FakeClock(Day);
         return (new BookingService(store, clock), store, clock, slot);
     }
@@ -159,5 +182,119 @@ public sealed class BookingServiceTests
 
         Assert.True(attempts.Count(won => won) >= 1);
         Assert.Contains(store.Audit, a => a.Action == "HoldCreated");
+    }
+
+    private static Patient AddPatient(InMemoryStore store, string name)
+    {
+        var patient = new Patient { FullName = name, Phone = "01000000009" };
+        store.Patients.Add(patient);
+        return patient;
+    }
+
+    private async Task<Appointment> ConfirmedAsync(
+        BookingService service, Slot slot, Guid patientId)
+    {
+        var held = await service.HoldAsync(new HoldRequest(slot.Id, patientId, "reception@example.test"));
+        return await service.ConfirmAsync(new ConfirmRequest(held.Id, Guid.NewGuid().ToString(), "reception@example.test"));
+    }
+
+    [Fact]
+    public async Task Cancel_OffersFreedSlotToFirstMatchingWaitlistEntry()
+    {
+        var (service, store, clock, slot) = Setup();
+        var booked = AddPatient(store, "Booked Patient");
+        var wrongDay = AddPatient(store, "Wrong Day Patient");
+        var waiting = AddPatient(store, "Waiting Patient");
+        var appointment = await ConfirmedAsync(service, slot, booked.Id);
+
+        // Earlier entry wants a different day, so it is skipped, not blocking.
+        await service.JoinWaitlistAsync(new JoinWaitlistRequest(
+            wrongDay.Id, slot.DoctorId, DateOnly.FromDateTime(Day.UtcDateTime).AddDays(1), null, "reception@example.test"));
+        clock.Current = Day.AddMinutes(1);
+        var entry = await service.JoinWaitlistAsync(new JoinWaitlistRequest(
+            waiting.Id, slot.DoctorId, DateOnly.FromDateTime(Day.UtcDateTime), null, "reception@example.test"));
+        await Assert.ThrowsAsync<BookingConflictException>(() =>
+            service.JoinWaitlistAsync(new JoinWaitlistRequest(
+                waiting.Id, slot.DoctorId, DateOnly.FromDateTime(Day.UtcDateTime), null, "reception@example.test")));
+
+        var outcome = await service.CancelWithPromotionAsync(appointment.Id, "reception@example.test");
+        Assert.Equal(AppointmentStatus.Cancelled, outcome.Appointment.Status);
+        Assert.NotNull(outcome.Promoted);
+        Assert.Equal(entry.Id, outcome.Promoted!.Id);
+        Assert.Equal(WaitlistStatus.Offered, entry.Status);
+        Assert.Equal(slot.Id, entry.OfferedSlotId);
+        var hold = Assert.Single(store.Appointments, a => a.Id == entry.PromotedAppointmentId);
+        Assert.Equal(AppointmentStatus.Held, hold.Status);
+        Assert.Equal(waiting.Id, hold.PatientId);
+        Assert.Contains(store.Audit, a => a.Action == "WaitlistOffered");
+        Assert.Contains(store.Reminders, r => r.Kind == "WaitlistOffer");
+
+        var accepted = await service.AcceptWaitlistOfferAsync(entry.Id, "reception@example.test");
+        Assert.Equal(AppointmentStatus.Confirmed, accepted.Appointment.Status);
+        Assert.Equal(WaitlistStatus.Accepted, entry.Status);
+    }
+
+    [Fact]
+    public async Task ExpiredOffer_PromotesNextMatchingPatient()
+    {
+        var (service, store, clock, slot) = Setup();
+        var booked = AddPatient(store, "Booked Patient");
+        var first = AddPatient(store, "First Patient");
+        var second = AddPatient(store, "Second Patient");
+        var appointment = await ConfirmedAsync(service, slot, booked.Id);
+        var firstEntry = await service.JoinWaitlistAsync(new JoinWaitlistRequest(
+            first.Id, slot.DoctorId, null, null, "reception@example.test"));
+        clock.Current = Day.AddMinutes(1);
+        var secondEntry = await service.JoinWaitlistAsync(new JoinWaitlistRequest(
+            second.Id, slot.DoctorId, null, null, "reception@example.test"));
+
+        await service.CancelWithPromotionAsync(appointment.Id, "reception@example.test");
+        Assert.Equal(WaitlistStatus.Offered, firstEntry.Status);
+
+        clock.Current = Day.AddMinutes(12); // past the 10-minute offer hold
+        var listed = await service.ListWaitlistAsync(slot.DoctorId);
+        Assert.Equal(WaitlistStatus.Expired, firstEntry.Status);
+        Assert.Equal(WaitlistStatus.Offered, secondEntry.Status);
+        Assert.Contains(listed, w => w.Id == secondEntry.Id && w.Status == WaitlistStatus.Offered);
+        await Assert.ThrowsAsync<BookingConflictException>(() =>
+            service.AcceptWaitlistOfferAsync(firstEntry.Id, "reception@example.test"));
+    }
+
+    [Fact]
+    public async Task Reschedule_MovesAppointment_Audits_AndOffersOldSlot()
+    {
+        var (service, store, _, slot) = Setup();
+        var booked = AddPatient(store, "Booked Patient");
+        var waiting = AddPatient(store, "Waiting Patient");
+        var appointment = await ConfirmedAsync(service, slot, booked.Id);
+        var newSlot = new Slot
+        {
+            DoctorId = slot.DoctorId, Doctor = slot.Doctor,
+            StartsAt = slot.StartsAt.AddHours(2), EndsAt = slot.EndsAt.AddHours(2)
+        };
+        var takenSlot = new Slot
+        {
+            DoctorId = slot.DoctorId, Doctor = slot.Doctor,
+            StartsAt = slot.StartsAt.AddHours(4), EndsAt = slot.EndsAt.AddHours(4)
+        };
+        store.Slots.AddRange([newSlot, takenSlot]);
+        await ConfirmedAsync(service, takenSlot, Guid.NewGuid());
+        var entry = await service.JoinWaitlistAsync(new JoinWaitlistRequest(
+            waiting.Id, slot.DoctorId, null, null, "reception@example.test"));
+
+        // Occupied target is rejected and the appointment stays put.
+        await Assert.ThrowsAsync<BookingConflictException>(() =>
+            service.RescheduleAsync(new RescheduleRequest(appointment.Id, takenSlot.Id, "reception@example.test")));
+        Assert.Equal(slot.Id, appointment.SlotId);
+
+        var outcome = await service.RescheduleAsync(
+            new RescheduleRequest(appointment.Id, newSlot.Id, "reception@example.test"));
+        Assert.Equal(newSlot.Id, outcome.Appointment.SlotId);
+        Assert.Equal(AppointmentStatus.Confirmed, outcome.Appointment.Status);
+        Assert.Contains(store.Audit, a => a.Action == "Rescheduled"
+            && a.OldValue!.Contains("10:00") && a.NewValue!.Contains("12:00"));
+        Assert.Contains(store.Reminders, r => r.Kind == "Reschedule");
+        Assert.Equal(entry.Id, outcome.Promoted?.Id);
+        Assert.Equal(slot.Id, entry.OfferedSlotId);
     }
 }
