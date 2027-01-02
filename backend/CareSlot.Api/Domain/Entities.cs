@@ -10,6 +10,15 @@ public enum AppointmentStatus
     NoShow
 }
 
+public enum WaitlistStatus
+{
+    Waiting,
+    Offered,
+    Accepted,
+    Cancelled,
+    Expired
+}
+
 public enum UserRole
 {
     Admin,
@@ -124,6 +133,33 @@ public sealed class VisitNote
     public string? Plan { get; set; }
     public int Version { get; set; } = 1;
     public string AuthorEmail { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// A patient waiting for a slot with a doctor (optionally on one preferred
+/// date). When a matching confirmed appointment is cancelled or rescheduled
+/// away, the earliest Waiting entry is Offered the freed slot: a Held
+/// appointment reserves it for the normal 10-minute hold window, and the
+/// entry must be accepted before OfferExpiresAt or it expires and the next
+/// matching entry is offered. Synthetic data only.
+/// </summary>
+public sealed class WaitlistEntry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PatientId { get; set; }
+    public Patient? Patient { get; set; }
+    public Guid DoctorId { get; set; }
+    public Doctor? Doctor { get; set; }
+    public DateOnly? PreferredDate { get; set; }
+    public string? Note { get; set; }
+    public WaitlistStatus Status { get; set; } = WaitlistStatus.Waiting;
+    public Guid? OfferedSlotId { get; set; }
+    public Slot? OfferedSlot { get; set; }
+    public Guid? PromotedAppointmentId { get; set; }
+    public DateTimeOffset? OfferExpiresAt { get; set; }
+    public string CreatedBy { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
