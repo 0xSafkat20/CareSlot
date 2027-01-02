@@ -34,26 +34,37 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
                 db.Database.EnsureCreated();
                 if (!db.Users.Any())
                 {
-                    db.Users.Add(new AppUser
-                    {
-                        Email = "reception@example.test",
-                        DisplayName = "Example Receptionist",
-                        PasswordHash = PasswordHasher.Hash("CareSlotDemo123!"),
-                        Role = UserRole.Receptionist,
-                    });
                     var doctor = new Doctor { FullName = "Dr Example Rahman", Speciality = "General Medicine" };
+                    var otherDoctor = new Doctor { FullName = "Dr Example Other", Speciality = "Cardiology" };
                     var patient = new Patient { FullName = "Example Patient One", Phone = "01000000001" };
                     var start = DateTimeOffset.UtcNow.AddDays(1);
-                    db.Doctors.Add(doctor);
+                    string Hash() => PasswordHasher.Hash("CareSlotDemo123!");
+                    db.Users.AddRange(
+                        new AppUser { Email = "admin@example.test", DisplayName = "Example Admin", PasswordHash = Hash(), Role = UserRole.Admin },
+                        new AppUser { Email = "reception@example.test", DisplayName = "Example Receptionist", PasswordHash = Hash(), Role = UserRole.Receptionist },
+                        new AppUser { Email = "doctor@example.test", DisplayName = "Dr Example Rahman", PasswordHash = Hash(), Role = UserRole.Doctor, DoctorId = doctor.Id },
+                        new AppUser { Email = "viewer@example.test", DisplayName = "Example Viewer", PasswordHash = Hash(), Role = UserRole.Viewer });
+                    var ownSlot = new Slot { DoctorId = doctor.Id, StartsAt = start, EndsAt = start.AddMinutes(30) };
+                    var otherSlot = new Slot { DoctorId = otherDoctor.Id, StartsAt = start, EndsAt = start.AddMinutes(30) };
+                    var ownAppointment = new Appointment { SlotId = ownSlot.Id, PatientId = patient.Id, Status = AppointmentStatus.Confirmed, CreatedBy = "seed" };
+                    var otherAppointment = new Appointment { SlotId = otherSlot.Id, PatientId = patient.Id, Status = AppointmentStatus.Confirmed, CreatedBy = "seed" };
+                    db.Doctors.AddRange(doctor, otherDoctor);
                     db.Patients.Add(patient);
-                    db.Slots.Add(new Slot { DoctorId = doctor.Id, StartsAt = start, EndsAt = start.AddMinutes(30) });
+                    db.Slots.AddRange(
+                        new Slot { DoctorId = doctor.Id, StartsAt = start.AddHours(2), EndsAt = start.AddHours(2).AddMinutes(30) },
+                        ownSlot, otherSlot);
+                    db.Appointments.AddRange(ownAppointment, otherAppointment);
                     db.SaveChanges();
                     PatientId = patient.Id;
+                    OwnAppointmentId = ownAppointment.Id;
+                    OtherAppointmentId = otherAppointment.Id;
                 }
             });
         }
 
         public Guid PatientId { get; private set; }
+        public Guid OwnAppointmentId { get; private set; }
+        public Guid OtherAppointmentId { get; private set; }
     }
 
     private readonly Factory _factory;
