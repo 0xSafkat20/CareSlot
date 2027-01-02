@@ -108,3 +108,22 @@ public sealed class AuditEntry
     public string? NewValue { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+/// <summary>
+/// One structured visit note per appointment. Every edit increments
+/// <see cref="Version"/> and writes an AuditEntry with old/new values, so the
+/// full version history is reconstructable from the audit trail.
+/// Synthetic data only; not a medical record system.
+/// </summary>
+public sealed class VisitNote
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AppointmentId { get; set; }
+    public Appointment? Appointment { get; set; }
+    public string Summary { get; set; } = string.Empty;
+    public string? Plan { get; set; }
+    public int Version { get; set; } = 1;
+    public string AuthorEmail { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
