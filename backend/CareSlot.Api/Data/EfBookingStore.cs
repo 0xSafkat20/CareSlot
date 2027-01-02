@@ -31,6 +31,28 @@ public sealed class EfBookingStore(CareSlotDbContext db) : IBookingStore
             .Where(a => a.Slot != null && a.Slot.DoctorId == doctorId)
             .ToListAsync(ct);
 
+    public Task<Patient?> FindPatientAsync(Guid patientId, CancellationToken ct = default)
+        => db.Patients.FirstOrDefaultAsync(p => p.Id == patientId, ct);
+
+    public Task<Doctor?> FindDoctorAsync(Guid doctorId, CancellationToken ct = default)
+        => db.Doctors.FirstOrDefaultAsync(d => d.Id == doctorId, ct);
+
+    public Task<WaitlistEntry?> FindWaitlistEntryAsync(Guid entryId, CancellationToken ct = default)
+        => db.WaitlistEntries.Include(w => w.Patient).Include(w => w.Doctor)
+            .Include(w => w.OfferedSlot!).ThenInclude(s => s.Doctor)
+            .FirstOrDefaultAsync(w => w.Id == entryId, ct);
+
+    public async Task<IReadOnlyList<WaitlistEntry>> ListWaitlistAsync(
+        Guid? doctorId, CancellationToken ct = default)
+        => await db.WaitlistEntries.Include(w => w.Patient).Include(w => w.Doctor)
+            .Include(w => w.OfferedSlot!).ThenInclude(s => s.Doctor)
+            .Where(w => doctorId == null || w.DoctorId == doctorId)
+            .OrderBy(w => w.CreatedAt)
+            .ToListAsync(ct);
+
+    public async Task AddWaitlistEntryAsync(WaitlistEntry entry, CancellationToken ct = default)
+        => await db.WaitlistEntries.AddAsync(entry, ct);
+
     public async Task AddAppointmentAsync(Appointment appointment, CancellationToken ct = default)
         => await db.Appointments.AddAsync(appointment, ct);
 
