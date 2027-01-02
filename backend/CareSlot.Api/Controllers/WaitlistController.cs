@@ -49,7 +49,7 @@ public sealed class WaitlistController(BookingService booking) : ControllerBase
 
     [HttpPost]
     public async Task<ActionResult<WaitlistEntryResponse>> Join(
-        JoinWaitlistRequest request, CancellationToken ct)
+        Dtos.JoinWaitlistRequest request, CancellationToken ct)
     {
         if (IsDoctor && DoctorClaimId != request.DoctorId) return Forbid();
         if (request.Note is { Length: > 500 })
