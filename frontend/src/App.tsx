@@ -5,8 +5,9 @@ import WeekCalendarPage from './pages/WeekCalendarPage';
 import AuditPage from './pages/AuditPage';
 import ReportsPage from './pages/ReportsPage';
 import RemindersPage from './pages/RemindersPage';
+import AppointmentsPage from './pages/AppointmentsPage';
 
-type Tab = 'calendar' | 'reminders' | 'audit' | 'reports';
+type Tab = 'calendar' | 'appointments' | 'reminders' | 'audit' | 'reports';
 
 export default function App() {
   // Restore from storage on refresh. Previously session started null while a
@@ -33,6 +34,7 @@ export default function App() {
       <nav className="nav" aria-label="Primary">
         <span className="brand"><span className="brand-mark" aria-hidden="true">+</span><span>CareSlot<small>Appointment scheduling</small></span></span>
         <button className="btn-tab" aria-current={tab === 'calendar' ? 'page' : undefined} onClick={() => setTab('calendar')}>Week calendar</button>
+        <button className="btn-tab" aria-current={tab === 'appointments' ? 'page' : undefined} onClick={() => setTab('appointments')}>Appointments</button>
         <button className="btn-tab" aria-current={tab === 'reminders' ? 'page' : undefined} onClick={() => setTab('reminders')}>Reminders</button>
         <button className="btn-tab" aria-current={tab === 'audit' ? 'page' : undefined} onClick={() => setTab('audit')}>Audit</button>
         <button className="btn-tab" aria-current={tab === 'reports' ? 'page' : undefined} onClick={() => setTab('reports')}>Reports</button>
@@ -41,6 +43,7 @@ export default function App() {
         <button className="btn-ghost" onClick={signOut}>Sign out</button>
       </nav>
       {tab === 'calendar' && <WeekCalendarPage role={session.role} />}
+      {tab === 'appointments' && <AppointmentsPage role={session.role} />}
       {tab === 'reminders' && <RemindersPage />}
       {tab === 'audit' && <AuditPage />}
       {tab === 'reports' && <ReportsPage />}
