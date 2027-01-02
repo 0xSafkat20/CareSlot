@@ -13,6 +13,7 @@ public sealed class CareSlotDbContext(DbContextOptions<CareSlotDbContext> option
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
+    public DbSet<VisitNote> VisitNotes => Set<VisitNote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,6 +77,18 @@ public sealed class CareSlotDbContext(DbContextOptions<CareSlotDbContext> option
             e.Property(r => r.Status).HasMaxLength(32).IsRequired();
             e.HasIndex(r => new { r.AppointmentId, r.CreatedAt });
             e.HasIndex(r => r.ScheduledFor);
+        });
+
+        modelBuilder.Entity<VisitNote>(e =>
+        {
+            e.ToTable("visit_notes");
+            e.HasKey(v => v.Id);
+            e.HasOne(v => v.Appointment).WithMany().HasForeignKey(v => v.AppointmentId);
+            e.Property(v => v.Summary).HasMaxLength(2000).IsRequired();
+            e.Property(v => v.Plan).HasMaxLength(2000);
+            e.Property(v => v.AuthorEmail).HasMaxLength(200).IsRequired();
+            // One visit note per appointment; edits create new versions.
+            e.HasIndex(v => v.AppointmentId).IsUnique();
         });
 
         modelBuilder.Entity<AuditEntry>(e =>

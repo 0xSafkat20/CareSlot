@@ -7,6 +7,7 @@ using CareSlot.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -20,6 +21,16 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
 {
     public sealed class Factory : WebApplicationFactory<Program>
     {
+        // One database identity per Factory instance, created once here.
+        // It must NOT be generated inside the AddDbContext options lambda:
+        // that lambda runs for every DbContext, so each context (seed,
+        // then each request) got a different in-memory database and login
+        // queried an empty store (401). The shared InMemoryDatabaseRoot
+        // also pins the same store across the seed provider built below
+        // and the real host's provider, while staying unique per factory.
+        private readonly string _dbName = $"careslot-tests-{Guid.NewGuid()}";
+        private readonly InMemoryDatabaseRoot _dbRoot = new();
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseSetting("Jwt:Key", "integration-test-key-at-least-32-characters-long!");
@@ -28,32 +39,51 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
                 var descriptor = services.SingleOrDefault(
                     d => d.ServiceType == typeof(DbContextOptions<CareSlotDbContext>));
                 if (descriptor is not null) services.Remove(descriptor);
-                services.AddDbContext<CareSlotDbContext>(o => o.UseInMemoryDatabase("careslot-tests"));
+                // Unique database per Factory instance: ApiIntegrationTests and
+                // VisitNoteRbacTests each create their own Factory (in parallel),
+                // and EF's in-memory store is shared by name across hosts.
+                // Sharing one name let both factories seed duplicate users, so
+                // login could return the other factory's doctor user whose
+                // DoctorId did not match this factory's own appointment slot
+                // (Doctor_writes_own_note -> 403 Forbidden).
+                services.AddDbContext<CareSlotDbContext>(o =>
+                    o.UseInMemoryDatabase(_dbName, _dbRoot));
                 using var scope = services.BuildServiceProvider().CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<CareSlotDbContext>();
                 db.Database.EnsureCreated();
                 if (!db.Users.Any())
                 {
-                    db.Users.Add(new AppUser
-                    {
-                        Email = "reception@example.test",
-                        DisplayName = "Example Receptionist",
-                        PasswordHash = PasswordHasher.Hash("CareSlotDemo123!"),
-                        Role = UserRole.Receptionist,
-                    });
                     var doctor = new Doctor { FullName = "Dr Example Rahman", Speciality = "General Medicine" };
+                    var otherDoctor = new Doctor { FullName = "Dr Example Other", Speciality = "Cardiology" };
                     var patient = new Patient { FullName = "Example Patient One", Phone = "01000000001" };
                     var start = DateTimeOffset.UtcNow.AddDays(1);
-                    db.Doctors.Add(doctor);
+                    string Hash() => PasswordHasher.Hash("CareSlotDemo123!");
+                    db.Users.AddRange(
+                        new AppUser { Email = "admin@example.test", DisplayName = "Example Admin", PasswordHash = Hash(), Role = UserRole.Admin },
+                        new AppUser { Email = "reception@example.test", DisplayName = "Example Receptionist", PasswordHash = Hash(), Role = UserRole.Receptionist },
+                        new AppUser { Email = "doctor@example.test", DisplayName = "Dr Example Rahman", PasswordHash = Hash(), Role = UserRole.Doctor, DoctorId = doctor.Id },
+                        new AppUser { Email = "viewer@example.test", DisplayName = "Example Viewer", PasswordHash = Hash(), Role = UserRole.Viewer });
+                    var ownSlot = new Slot { DoctorId = doctor.Id, StartsAt = start, EndsAt = start.AddMinutes(30) };
+                    var otherSlot = new Slot { DoctorId = otherDoctor.Id, StartsAt = start, EndsAt = start.AddMinutes(30) };
+                    var ownAppointment = new Appointment { SlotId = ownSlot.Id, PatientId = patient.Id, Status = AppointmentStatus.Confirmed, CreatedBy = "seed" };
+                    var otherAppointment = new Appointment { SlotId = otherSlot.Id, PatientId = patient.Id, Status = AppointmentStatus.Confirmed, CreatedBy = "seed" };
+                    db.Doctors.AddRange(doctor, otherDoctor);
                     db.Patients.Add(patient);
-                    db.Slots.Add(new Slot { DoctorId = doctor.Id, StartsAt = start, EndsAt = start.AddMinutes(30) });
+                    db.Slots.AddRange(
+                        new Slot { DoctorId = doctor.Id, StartsAt = start.AddHours(2), EndsAt = start.AddHours(2).AddMinutes(30) },
+                        ownSlot, otherSlot);
+                    db.Appointments.AddRange(ownAppointment, otherAppointment);
                     db.SaveChanges();
                     PatientId = patient.Id;
+                    OwnAppointmentId = ownAppointment.Id;
+                    OtherAppointmentId = otherAppointment.Id;
                 }
             });
         }
 
         public Guid PatientId { get; private set; }
+        public Guid OwnAppointmentId { get; private set; }
+        public Guid OtherAppointmentId { get; private set; }
     }
 
     private readonly Factory _factory;

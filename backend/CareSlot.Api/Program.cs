@@ -41,6 +41,11 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("CanBook", policy => policy.RequireRole(
         nameof(UserRole.Admin), nameof(UserRole.Receptionist)));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole(nameof(UserRole.Admin)));
+    // Visit notes are care-record data: Viewer is excluded even from reading.
+    options.AddPolicy("CanViewNotes", policy => policy.RequireRole(
+        nameof(UserRole.Admin), nameof(UserRole.Receptionist), nameof(UserRole.Doctor)));
+    options.AddPolicy("CanWriteNotes", policy => policy.RequireRole(
+        nameof(UserRole.Admin), nameof(UserRole.Doctor)));
 });
 
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
