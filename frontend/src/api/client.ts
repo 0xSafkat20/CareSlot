@@ -5,6 +5,21 @@ export interface AuditEntry { id: string; entityType: string; entityId: string; 
 export interface DailyLoad { doctor: string; day: string; confirmed: number; held: number; cancelled: number; }
 export interface DoctorReport { doctor: string; offeredSlots: number; confirmed: number; noShows: number; completed: number; }
 export interface ReminderLog { id: string; appointmentId: string; channel: string; kind: string; recipient: string; message: string; status: string; scheduledFor: string; createdAt: string; doctor: string | null; appointmentStartsAt: string | null; }
+export interface Doctor { id: string; fullName: string; speciality: string; }
+export interface AppointmentListItem {
+  id: string; patientId: string; patientName: string; patientPhone: string;
+  doctorId: string; doctorName: string; speciality: string;
+  startsAt: string; endsAt: string; status: string;
+  hasVisitNote: boolean; visitNoteVersion: number | null;
+}
+export interface PagedAppointments {
+  items: AppointmentListItem[]; total: number; page: number;
+  pageSize: number; totalPages: number;
+}
+export interface AppointmentFilters {
+  search?: string; date?: string; doctorId?: string; status?: string;
+  page?: number; pageSize?: number;
+}
 export interface VisitNote { id: string; appointmentId: string; summary: string; plan: string | null; version: number; authorEmail: string; createdAt: string; updatedAt: string; }
 export interface VisitNoteHistory { version: number; action: string; actor: string; oldValue: string | null; newValue: string | null; createdAt: string; }
 
@@ -75,6 +90,17 @@ export const api = {
   reminders: () => request<ReminderLog[]>('/api/insights/reminders?take=100'),
   dailyLoad: () => request<DailyLoad[]>('/api/insights/reports/daily-load'),
   doctorReports: () => request<DoctorReport[]>('/api/insights/reports/doctors'),
+  appointments: (filters: AppointmentFilters) => {
+    const params = new URLSearchParams();
+    if (filters.search) params.set('search', filters.search);
+    if (filters.date) params.set('date', filters.date);
+    if (filters.doctorId) params.set('doctorId', filters.doctorId);
+    if (filters.status) params.set('status', filters.status);
+    params.set('page', String(filters.page ?? 1));
+    params.set('pageSize', String(filters.pageSize ?? 10));
+    return request<PagedAppointments>(`/api/appointments?${params.toString()}`);
+  },
+  doctors: () => request<Doctor[]>('/api/appointments/doctors'),
   // Visit notes: 404 means "no note yet" (or appointment gone); 403 = role/ownership.
   visitNote: (appointmentId: string) =>
     request<VisitNote>(`/api/appointments/${appointmentId}/visit-note`),
