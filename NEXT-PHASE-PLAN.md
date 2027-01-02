@@ -46,7 +46,7 @@ appears immediately, no manual refresh. Sign in again → chip shows your role.
 ## 2. RBAC completion (Week 1–2)
 
 - Permission-matrix integration tests: every endpoint × 4 roles → expected
-  200/401/403 table. This is your strongest interview artefact.
+  200/401/403 table. This is your strongest interview artefact. (Visit-note endpoints covered 2027-01-02; booking/insights matrix still TODO.)
 - Doctor sees only own appointments; Viewer read-only enforced in UI
   (hide booking panel) **and** API (already CanBook).
 - Admin user management page: create/disable users, reset password, role change — all audited.
@@ -55,7 +55,7 @@ appears immediately, no manual refresh. Sign in again → chip shows your role.
 ## 3. Audit & reports upgrade (Week 2)
 
 - Audit: filter by actor/entity/date, pagination, export CSV; show old→new diff view.
-- Visit notes with versioned history (every edit = new audit row) — mirrors real care-record systems.
+- [x] Visit notes with versioned history (every edit = new audit row) — done 2027-01-02: `VisitNote` entity + migration 003, CanViewNotes/CanWriteNotes policies (Viewer excluded, Doctor own-appointments only via `doctor_id` claim), history endpoint, RBAC permission-matrix tests (`VisitNoteRbacTests`). Frontend note editor still TODO.
 - Reports: date-range picker, no-show rate, slot utilisation %, cancellation reasons; SQL in `database/reports.sql` kept in sync; add indexes proven by `EXPLAIN ANALYZE` notes in README.
 - Data-quality guardrails: reject past bookings, duplicate patient phone warning, overlapping patient appointments.
 
