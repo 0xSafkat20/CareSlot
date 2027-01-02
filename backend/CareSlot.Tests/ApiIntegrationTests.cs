@@ -28,7 +28,15 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
                 var descriptor = services.SingleOrDefault(
                     d => d.ServiceType == typeof(DbContextOptions<CareSlotDbContext>));
                 if (descriptor is not null) services.Remove(descriptor);
-                services.AddDbContext<CareSlotDbContext>(o => o.UseInMemoryDatabase("careslot-tests"));
+                // Unique database per Factory instance: ApiIntegrationTests and
+                // VisitNoteRbacTests each create their own Factory (in parallel),
+                // and EF's in-memory store is shared by name across hosts.
+                // Sharing one name let both factories seed duplicate users, so
+                // login could return the other factory's doctor user whose
+                // DoctorId did not match this factory's own appointment slot
+                // (Doctor_writes_own_note -> 403 Forbidden).
+                services.AddDbContext<CareSlotDbContext>(o =>
+                    o.UseInMemoryDatabase($"careslot-tests-{Guid.NewGuid()}"));
                 using var scope = services.BuildServiceProvider().CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<CareSlotDbContext>();
                 db.Database.EnsureCreated();
