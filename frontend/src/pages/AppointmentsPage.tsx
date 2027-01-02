@@ -3,6 +3,8 @@ import {
   api, type AppointmentListItem, type Doctor, type PagedAppointments,
 } from '../api/client';
 import VisitNoteEditor from '../components/VisitNoteEditor';
+import ReschedulePanel from '../components/ReschedulePanel';
+import WaitlistPanel from '../components/WaitlistPanel';
 
 const STATUSES = ['Held', 'Confirmed', 'Cancelled', 'Expired', 'Completed', 'NoShow'];
 const PAGE_SIZE = 10;
@@ -162,8 +164,12 @@ export default function AppointmentsPage({ role }: { role: string }) {
           {selected.status === 'Confirmed' || selected.status === 'Completed'
             ? <VisitNoteEditor appointmentId={selected.id} role={role} />
             : <p className="muted">Visit notes need a confirmed or completed appointment.</p>}
+          <ReschedulePanel appointment={selected}
+            onDone={() => { void load(); }} />
         </section>
       )}
+
+      <WaitlistPanel role={role} doctors={doctors} />
     </main>
   );
 }
