@@ -7,6 +7,7 @@ using CareSlot.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -20,6 +21,16 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
 {
     public sealed class Factory : WebApplicationFactory<Program>
     {
+        // One database identity per Factory instance, created once here.
+        // It must NOT be generated inside the AddDbContext options lambda:
+        // that lambda runs for every DbContext, so each context (seed,
+        // then each request) got a different in-memory database and login
+        // queried an empty store (401). The shared InMemoryDatabaseRoot
+        // also pins the same store across the seed provider built below
+        // and the real host's provider, while staying unique per factory.
+        private readonly string _dbName = $"careslot-tests-{Guid.NewGuid()}";
+        private readonly InMemoryDatabaseRoot _dbRoot = new();
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseSetting("Jwt:Key", "integration-test-key-at-least-32-characters-long!");
@@ -36,7 +47,7 @@ public sealed class ApiIntegrationTests : IClassFixture<ApiIntegrationTests.Fact
                 // DoctorId did not match this factory's own appointment slot
                 // (Doctor_writes_own_note -> 403 Forbidden).
                 services.AddDbContext<CareSlotDbContext>(o =>
-                    o.UseInMemoryDatabase($"careslot-tests-{Guid.NewGuid()}"));
+                    o.UseInMemoryDatabase(_dbName, _dbRoot));
                 using var scope = services.BuildServiceProvider().CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<CareSlotDbContext>();
                 db.Database.EnsureCreated();
