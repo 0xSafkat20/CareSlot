@@ -175,3 +175,21 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   border-radius:var(--radius-sm);background:#fff;color:var(--ink)}
 .filters select:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px rgba(15,118,110,.18)}
 @media(max-width:760px){.filters label{flex-basis:100%}.filters button{width:100%}}
+
+/* ---------- visit note editor ---------- */
+.visit-note{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.visit-note-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.visit-note-head h3{margin:0;font-size:16px}
+.visit-note h4{margin:20px 0 10px;font-size:14px}
+.visit-note-form{display:grid;gap:14px}
+.visit-note-form textarea{font:inherit;width:100%;padding:11px 13px;border:1px solid var(--line-strong);
+  border-radius:var(--radius-sm);background:#fff;color:var(--ink);resize:vertical}
+.visit-note-form textarea:hover{border-color:#9dbcb0}
+.visit-note-form textarea:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px rgba(15,118,110,.18)}
+.visit-note-form label .muted{justify-self:end;font-weight:550}
+.visit-note-read{display:grid;grid-template-columns:90px 1fr;gap:6px 14px;margin:0}
+.visit-note-read dt{font-weight:700;color:var(--ink-2)}
+.visit-note-read dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.visit-history{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.visit-history li{padding:12px 14px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-sm)}
+.visit-history p{margin:6px 0 0;overflow-wrap:anywhere}

@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { api, type Appointment, type Slot } from '../api/client';
+import VisitNoteEditor from './VisitNoteEditor';
 
 interface Props {
   slot: Slot;
   appointment: Appointment | null;
+  role: string;
   onAppointment: (a: Appointment | null) => void;
   onError: (message: string | null) => void;
 }
 
 const DEMO_PATIENT_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
-export default function BookingPanel({ slot, appointment, onAppointment, onError }: Props) {
+export default function BookingPanel({ slot, appointment, role, onAppointment, onError }: Props) {
   const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<Appointment>) {
@@ -53,7 +55,10 @@ export default function BookingPanel({ slot, appointment, onAppointment, onError
         </>
       )}
       {appointment?.status === 'Confirmed' && (
-        <p className="notice" role="status"><span className="status-pill">Confirmed</span> Appointment confirmed.</p>
+        <>
+          <p className="notice" role="status"><span className="status-pill">Confirmed</span> Appointment confirmed.</p>
+          <VisitNoteEditor appointmentId={appointment.id} role={role} />
+        </>
       )}
       {appointment?.status === 'Cancelled' && (
         <p className="notice" role="status">Hold released. The slot is available again.</p>

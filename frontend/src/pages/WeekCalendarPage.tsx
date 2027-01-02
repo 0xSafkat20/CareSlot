@@ -9,7 +9,7 @@ function startOfWeek(d: Date) {
   return x;
 }
 
-export default function WeekCalendarPage() {
+export default function WeekCalendarPage({ role }: { role: string }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [slots, setSlots] = useState<Slot[]>([]);
   const [selected, setSelected] = useState<Slot | null>(null);
@@ -107,7 +107,7 @@ export default function WeekCalendarPage() {
         })}
       </div>
       {selected && (
-        <BookingPanel slot={selected} appointment={appointment}
+        <BookingPanel slot={selected} appointment={appointment} role={role}
           onAppointment={setAppointment} onError={setError} />
       )}
     </main>
